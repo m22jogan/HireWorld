@@ -2,7 +2,7 @@
 
 A map of companies. Click a company to see the positions it has open right now.
 
-Built with **Next.js**, **Leaflet + OpenStreetMap** (no map API key needed) and **Supabase**.
+Built with **Next.js**, **Google Maps** (map + Places search) and **Supabase**.
 
 ## How job data works
 
@@ -33,10 +33,15 @@ automatically. Leave `lat`/`lng` empty and it geocodes the `address` too (OpenSt
 
 ## Adding companies from the map
 
-Anyone can click an empty spot on the map to add a missing company. The app looks the spot up on
-OpenStreetMap to pre-fill the name, address and website, then saves the company (`source = 'user'`) and, in
-the background, searches its website for a Workday/Greenhouse/Lever/Ashby board and pulls openings. If none
-is found, the company's panel asks for a careers-page link and retries.
+The sidebar search filters companies already on HireWorld and, below them, shows matching businesses from
+Google Maps. Picking one (or clicking a business icon on the map) opens a pre-filled form with its exact
+location, address and website. Clicking an empty spot drops a pin and pre-fills from OpenStreetMap instead.
+After saving (`source = 'user'`), the server looks for the company's job board in the background and pulls
+openings. If none is found, the company's panel asks for a careers-page link and retries.
+
+Google's terms allow keeping a place ID indefinitely but coordinates for at most 30 days, so the daily sync
+refreshes Google-sourced locations: from Google if `GOOGLE_MAPS_SERVER_KEY` is set, otherwise by geocoding
+the address with OpenStreetMap.
 
 Safeguards: input validation, a hidden honeypot field, duplicate detection (same name within ~1 km), a cap
 of 30 map additions per hour, and server-side URL fetching restricted to public hosts. User-added rows can
@@ -50,6 +55,15 @@ npm run dev
 ```
 
 With no environment variables set, the app runs on the Akron sample companies in `lib/seed.ts` and loads jobs live.
+
+## Google Maps setup
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable billing.
+2. Enable **Maps JavaScript API** and **Places API (New)**.
+3. Create an API key, restrict it to **HTTP referrers** (your Vercel domains, plus `localhost:3000/*`) and to
+   those two APIs. Set it as `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`.
+4. Optional: a second key restricted to **Places API (New)** only, as `GOOGLE_MAPS_SERVER_KEY`, for the daily
+   location refresh. Optional: your own Map ID as `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`.
 
 ## Connect Supabase
 

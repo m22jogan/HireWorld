@@ -1,23 +1,42 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { APIProvider } from "@vis.gl/react-google-maps";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Company } from "@/lib/types";
-import AddCompanyPanel from "./AddCompanyPanel";
+import AddCompanyPanel, { type Draft } from "./AddCompanyPanel";
+import CompanyMap from "./CompanyMap";
 import CompanyPanel from "./CompanyPanel";
+import { usePlaces, useSuggestions } from "./usePlaces";
 
-// Leaflet touches `window`, so the map only renders in the browser.
-const CompanyMap = dynamic(() => import("./CompanyMap"), {
-  ssr: false,
-  loading: () => <div className="map-loading">Loading map…</div>,
-});
+const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 
 export default function HireWorld() {
+  if (!API_KEY) {
+    return (
+      <div className="setup-needed">
+        <h1>HireWorld</h1>
+        <p>
+          The map needs a Google Maps API key. Add <code>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> to your
+          environment variables (Vercel → Settings → Environment Variables) and redeploy.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <APIProvider apiKey={API_KEY} libraries={["places", "marker"]}>
+      <App />
+    </APIProvider>
+  );
+}
+
+function App() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ lat: number; lng: number } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [picking, setPicking] = useState(false);
+  const places = usePlaces();
 
   const load = useCallback(() => {
     fetch("/api/companies", { cache: "no-store" })
@@ -32,6 +51,30 @@ export default function HireWorld() {
     setSelectedId(id);
   };
 
+  /** A Google Maps business was picked (search result or map icon). */
+  const pickPlace = useCallback(
+    async (placeId: string) => {
+      const existing = companies.find((c) => c.google_place_id === placeId);
+      if (existing) return select(existing.id);
+      setPicking(true);
+      try {
+        const p = await places.details(placeId);
+        if (!p) return;
+        const again = companies.find((c) => c.google_place_id === p.placeId);
+        if (again) return select(again.id);
+        setSelectedId(null);
+        setDraft({ lat: p.lat, lng: p.lng, place: p });
+        setQuery("");
+      } catch (e) {
+        setError(`Couldn't load that place from Google Maps (${(e as Error).message}).`);
+      } finally {
+        setPicking(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [companies, places.details]
+  );
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return companies;
@@ -39,6 +82,11 @@ export default function HireWorld() {
       [c.name, c.industry, c.address].some((f) => f?.toLowerCase().includes(q))
     );
   }, [companies, query]);
+
+  const showList = !draft && !selectedId;
+  const { results: suggestions, loading: suggesting } = useSuggestions(showList ? query : "", places.suggest);
+  const known = new Set(companies.map((c) => c.google_place_id).filter(Boolean));
+  const newPlaces = suggestions.filter((s) => !known.has(s.placeId));
 
   const selected = companies.find((c) => c.id === selectedId) ?? null;
 
@@ -48,21 +96,24 @@ export default function HireWorld() {
         <header className="brand">
           <h1>HireWorld</h1>
           <p>Who&apos;s hiring around Akron, OH. Click a company to see open roles.</p>
-          <p className="hint">Company missing? Click its spot on the map to add it.</p>
+          <p className="hint">Company missing? Search for it below, or click it on the map.</p>
         </header>
 
         <input
           className="search"
           type="search"
-          placeholder="Search companies, industries, cities…"
+          placeholder="Search companies or businesses…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            if (draft || selectedId) select(null);
+          }}
         />
 
         {draft ? (
           <AddCompanyPanel
-            lat={draft.lat}
-            lng={draft.lng}
+            key={draft.place?.placeId ?? `${draft.lat},${draft.lng}`}
+            draft={draft}
             onCancel={() => setDraft(null)}
             onExisting={(id) => select(id)}
             onAdded={(c) => {
@@ -80,29 +131,53 @@ export default function HireWorld() {
             }}
           />
         ) : (
-          <ul className="company-list">
-            {error && <li className="error">{error}</li>}
-            {visible.map((c) => (
-              <li key={c.id}>
-                <button onClick={() => select(c.id)}>
-                  <span className="name">
-                    {c.name}
-                    {typeof c.job_count === "number" && c.job_count > 0 && (
-                      <span className="badge">{c.job_count}</span>
-                    )}
-                  </span>
-                  <span className="meta">
-                    {[c.industry, c.address?.split(",").slice(-2).join(",").trim()]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </button>
-              </li>
-            ))}
-            {!error && visible.length === 0 && companies.length > 0 && (
-              <li className="muted">No companies match “{query}”.</li>
+          <>
+            <ul className="company-list">
+              {error && <li className="error">{error}</li>}
+              {visible.map((c) => (
+                <li key={c.id}>
+                  <button onClick={() => select(c.id)}>
+                    <span className="name">
+                      {c.name}
+                      {typeof c.job_count === "number" && c.job_count > 0 && (
+                        <span className="badge">{c.job_count}</span>
+                      )}
+                    </span>
+                    <span className="meta">
+                      {[c.industry, c.address?.split(",").slice(-2).join(",").trim()]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {!error && query && visible.length === 0 && (
+                <li className="muted">No companies on HireWorld match “{query}”.</li>
+              )}
+            </ul>
+
+            {query.trim().length >= 2 && (
+              <section className="google-results">
+                <h3>Add from Google Maps</h3>
+                {picking && <p className="muted">Loading…</p>}
+                {!picking && newPlaces.length === 0 && (
+                  <p className="muted">{suggesting ? "Searching…" : "No other matches."}</p>
+                )}
+                <ul className="company-list">
+                  {newPlaces.map((s) => (
+                    <li key={s.placeId}>
+                      <button onClick={() => pickPlace(s.placeId)} disabled={picking}>
+                        <span className="name">
+                          <span className="plus" aria-hidden>+</span> {s.main}
+                        </span>
+                        <span className="meta">{s.secondary}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-          </ul>
+          </>
         )}
       </aside>
 
@@ -112,10 +187,11 @@ export default function HireWorld() {
           selectedId={selectedId}
           onSelect={select}
           draft={draft}
-          onMapClick={(lat, lng) => {
+          onMapClick={(pos) => {
             setSelectedId(null);
-            setDraft({ lat, lng });
+            setDraft(pos);
           }}
+          onPlaceClick={pickPlace}
         />
       </main>
     </div>

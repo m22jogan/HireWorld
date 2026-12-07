@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { geocode, sleep } from "@/lib/geocode";
+import { geocode, refreshGooglePlace, sleep } from "@/lib/geocode";
 import { adminClient } from "@/lib/supabase";
 import { syncCompany, type SyncResult } from "@/lib/sync";
 import type { Company } from "@/lib/types";
@@ -33,11 +33,31 @@ export async function GET(req: Request) {
   for (const c of companies.filter((c) => (c.lat == null || c.lng == null) && c.address)) {
     const hit = await geocode(c.address!).catch(() => null);
     if (hit) {
-      await db.from("companies").update(hit).eq("id", c.id);
+      await db.from("companies").update({ ...hit, coords_source: "osm", coords_updated_at: new Date().toISOString() }).eq("id", c.id);
       Object.assign(c, hit);
     }
     results.get(c.id)!.geocoded = Boolean(hit);
     await sleep(1100);
+  }
+
+  // Google's terms let us keep a place's coordinates for at most 30 days.
+  // Refresh them from Google (server key) or, failing that, from OpenStreetMap.
+  const stale = Date.now() - 25 * 864e5;
+  for (const c of companies.filter(
+    (c) => c.coords_source === "google" && (!c.coords_updated_at || Date.parse(c.coords_updated_at) < stale)
+  )) {
+    let update: Partial<Company> | null = null;
+    const g = c.google_place_id ? await refreshGooglePlace(c.google_place_id).catch(() => null) : null;
+    if (g) {
+      update = { lat: g.lat, lng: g.lng, address: g.address ?? c.address, coords_source: "google" };
+    } else {
+      const o = c.address ? await geocode(c.address).catch(() => null) : null;
+      await sleep(1100);
+      // Without a fresh location, drop Google's copy; the pin returns once geocoded.
+      update = o ? { ...o, coords_source: "osm" } : { lat: null, lng: null, coords_source: null };
+    }
+    await db.from("companies").update({ ...update, coords_updated_at: new Date().toISOString() }).eq("id", c.id);
+    results.get(c.id)!.note = `Location refreshed (${update.coords_source ?? "removed"})`;
   }
 
   await Promise.all(companies.map((c) => syncCompany(db, c, results.get(c.id)!)));

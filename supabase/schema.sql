@@ -22,6 +22,10 @@ alter table public.companies add column if not exists location_filter text;
 alter table public.companies add column if not exists source text not null default 'seed';
 alter table public.companies add column if not exists discovery_status text;
 alter table public.companies add column if not exists discovery_note text;
+alter table public.companies add column if not exists google_place_id text;
+alter table public.companies add column if not exists coords_source text;
+alter table public.companies add column if not exists coords_updated_at timestamptz;
+create unique index if not exists companies_google_place_idx on public.companies (google_place_id) where google_place_id is not null;
 alter table public.companies alter column lat drop not null;
 alter table public.companies alter column lng drop not null;
 -- ats_provider is 'manual' or any connector id in lib/ats/providers.ts (validated in code).

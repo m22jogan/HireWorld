@@ -29,6 +29,11 @@ export interface Company {
   discovery_status?: DiscoveryStatus | null;
   discovery_note?: string | null;
   job_count?: number;
+  /** Google Maps place ID when the company was added from Google Maps. */
+  google_place_id?: string | null;
+  /** Where lat/lng came from: 'google' values must be refreshed within 30 days. */
+  coords_source?: "google" | "osm" | "user" | "seed" | null;
+  coords_updated_at?: string | null;
   /** Added by the API for display: the ATS's name and public job-board URL. */
   ats_label?: string | null;
   board_url?: string | null;

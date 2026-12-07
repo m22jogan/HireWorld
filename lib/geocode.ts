@@ -48,4 +48,28 @@ export async function reverseGeocode(lat: number, lng: number): Promise<PlaceLoo
   };
 }
 
+/**
+ * Re-reads a Google place's location and address (Places API (New), server
+ * side). Needs GOOGLE_MAPS_SERVER_KEY; returns null without it.
+ */
+export async function refreshGooglePlace(
+  placeId: string
+): Promise<{ lat: number; lng: number; address: string | null } | null> {
+  const key = process.env.GOOGLE_MAPS_SERVER_KEY;
+  if (!key) return null;
+  const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+    headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "location,formattedAddress" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Google Places responded ${res.status}`);
+  const d = (await res.json()) as { location?: { latitude: number; longitude: number }; formattedAddress?: string };
+  if (!d.location) return null;
+  return {
+    lat: d.location.latitude,
+    lng: d.location.longitude,
+    address: d.formattedAddress?.replace(/, USA$/, "") ?? null,
+  };
+}
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

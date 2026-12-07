@@ -67,8 +67,6 @@ ul { list-style: none; margin: 0; padding: 0; }
 .pin--selected { background: #f04438; }
 
 .hint { margin-top: 6px !important; font-size: 13px !important; }
-.leaflet-container { cursor: crosshair; }
-.leaflet-marker-icon { cursor: pointer; }
 .pin--draft { background: #12b76a; }
 
 .add-form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
@@ -94,6 +92,20 @@ ul { list-style: none; margin: 0; padding: 0; }
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.pin { cursor: pointer; }
+.google-results { border-top: 1px solid var(--line); padding-top: 12px; }
+.google-results h3 {
+  margin: 0 0 6px; padding: 0 12px; font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+}
+.google-results button:disabled { opacity: .6; cursor: default; }
+.plus {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 4px;
+  border-radius: 50%; background: #e7f8ef; color: #12b76a; font-weight: 700; font-size: 13px;
+}
+.setup-needed { max-width: 560px; margin: 15vh auto; padding: 0 24px; line-height: 1.5; }
+.setup-needed code { background: #f3f4f6; padding: 2px 6px; border-radius: 4px; }
 
 @media (max-width: 760px) {
   .app { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }

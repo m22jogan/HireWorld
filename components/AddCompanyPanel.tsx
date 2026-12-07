@@ -2,33 +2,37 @@
 
 import { useEffect, useState } from "react";
 import type { Company } from "@/lib/types";
+import type { PlacePick } from "./usePlaces";
+
+/** Where the new company goes; `place` is set when it was picked from Google Maps. */
+export type Draft = { lat: number; lng: number; place?: PlacePick };
 
 type Lookup = { name: string | null; address: string | null; website: string | null; category: string | null };
 
 export default function AddCompanyPanel({
-  lat,
-  lng,
+  draft,
   onCancel,
   onAdded,
   onExisting,
 }: {
-  lat: number;
-  lng: number;
+  draft: Draft;
   onCancel: () => void;
   onAdded: (c: Company) => void;
   onExisting: (id: string) => void;
 }) {
-  const [looking, setLooking] = useState(true);
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
-  const [website, setWebsite] = useState("");
-  const [industry, setIndustry] = useState("");
+  const { lat, lng, place } = draft;
+  const [looking, setLooking] = useState(!place);
+  const [name, setName] = useState(place?.name ?? "");
+  const [address, setAddress] = useState(place?.address ?? "");
+  const [website, setWebsite] = useState(place?.website ?? "");
+  const [industry, setIndustry] = useState(place?.industry ?? "");
   const [honeypot, setHoneypot] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<{ message: string; existingId?: string } | null>(null);
 
-  // Prefill from OpenStreetMap: whatever business is at the clicked spot.
+  // Dropped pin (not a Google Maps pick): prefill from OpenStreetMap.
   useEffect(() => {
+    if (place) return;
     let cancelled = false;
     setLooking(true);
     setError(null);
@@ -46,7 +50,7 @@ export default function AddCompanyPanel({
     return () => {
       cancelled = true;
     };
-  }, [lat, lng]);
+  }, [lat, lng, place]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -56,7 +60,11 @@ export default function AddCompanyPanel({
       const r = await fetch("/api/companies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, address, website, industry, lat, lng, company_url_confirm: honeypot }),
+        body: JSON.stringify({
+          name, address, website, industry, lat, lng,
+          google_place_id: place?.placeId ?? null,
+          company_url_confirm: honeypot,
+        }),
       });
       const d = await r.json();
       if (r.ok) onAdded(d as Company);
@@ -71,9 +79,13 @@ export default function AddCompanyPanel({
   return (
     <section className="panel">
       <button className="back" onClick={onCancel}>← Cancel</button>
-      <h2>Add a company here</h2>
+      <h2>{place ? `Add ${place.name}` : "Add a company here"}</h2>
       <p className="meta">
-        {looking ? "Looking up this spot…" : "We'll find their careers page and pull in open roles."}
+        {looking
+          ? "Looking up this spot…"
+          : place
+            ? "Details from Google Maps. Check them, then we'll find their careers page and open roles."
+            : "We'll find their careers page and pull in open roles."}
       </p>
 
       <form className="add-form" onSubmit={submit}>
