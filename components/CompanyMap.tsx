@@ -2,17 +2,29 @@
 
 import L from "leaflet";
 import { useEffect } from "react";
-import { MapContainer, Marker, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import type { Company } from "@/lib/types";
 
 function pin(company: Company, selected: boolean) {
-  const label = company.name.slice(0, 1).toUpperCase();
+  const label = company.name.slice(0, 1).toUpperCase().replace(/[^A-Z0-9]/, "•");
   return L.divIcon({
     className: "",
     html: `<div class="pin${selected ? " pin--selected" : ""}"><span>${label}</span></div>`,
     iconSize: [32, 32],
     iconAnchor: [16, 32],
   });
+}
+
+const draftIcon = L.divIcon({
+  className: "",
+  html: `<div class="pin pin--draft"><span>+</span></div>`,
+  iconSize: [32, 32],
+  iconAnchor: [16, 32],
+});
+
+function ClickToAdd({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
+  useMapEvents({ click: (e) => onMapClick(e.latlng.lat, e.latlng.lng) });
+  return null;
 }
 
 function FlyToSelected({ company }: { company: Placed | undefined }) {
@@ -43,10 +55,14 @@ export default function CompanyMap({
   companies: all,
   selectedId,
   onSelect,
+  draft,
+  onMapClick,
 }: {
   companies: Company[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  draft: { lat: number; lng: number } | null;
+  onMapClick: (lat: number, lng: number) => void;
 }) {
   const companies = all.filter((c): c is Placed => c.lat != null && c.lng != null);
   return (
@@ -56,6 +72,12 @@ export default function CompanyMap({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <FitToCompanies companies={companies} />
+      <ClickToAdd onMapClick={onMapClick} />
+      {draft && (
+        <Marker position={[draft.lat, draft.lng]} icon={draftIcon}>
+          <Tooltip direction="top" offset={[0, -30]} permanent>Add a company here</Tooltip>
+        </Marker>
+      )}
       <FlyToSelected company={companies.find((c) => c.id === selectedId)} />
       {companies.map((c) => (
         <Marker

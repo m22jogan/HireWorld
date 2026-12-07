@@ -30,6 +30,17 @@ automatically. Leave `lat`/`lng` empty and it geocodes the `address` too (OpenSt
 - Companies that stay `manual` (no supported board found) appear on the map with a link to their careers site.
   The sync response lists them so you can set `ats_provider`/`ats_slug` by hand.
 
+## Adding companies from the map
+
+Anyone can click an empty spot on the map to add a missing company. The app looks the spot up on
+OpenStreetMap to pre-fill the name, address and website, then saves the company (`source = 'user'`) and, in
+the background, searches its website for a Workday/Greenhouse/Lever/Ashby board and pulls openings. If none
+is found, the company's panel asks for a careers-page link and retries.
+
+Safeguards: input validation, a hidden honeypot field, duplicate detection (same name within ~1 km), a cap
+of 30 map additions per hour, and server-side URL fetching restricted to public hosts. User-added rows can
+be reviewed or deleted in Supabase (`select * from companies where source = 'user'`).
+
 ## Run locally
 
 ```bash

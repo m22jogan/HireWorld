@@ -15,7 +15,7 @@ export async function listCompanies(): Promise<Company[]> {
   return data as Company[];
 }
 
-async function getCompany(id: string): Promise<Company | null> {
+export async function getCompany(id: string): Promise<Company | null> {
   const db = readClient();
   if (!db) return SEED_COMPANIES.find((c) => c.id === id) ?? null;
   const { data, error } = await db.from("companies").select("*").eq("id", id).maybeSingle();

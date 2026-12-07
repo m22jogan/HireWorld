@@ -1,5 +1,7 @@
 export type AtsProvider = "greenhouse" | "lever" | "ashby" | "workday" | "manual";
 
+export type DiscoveryStatus = "pending" | "connected" | "no_board" | "error";
+
 export interface Company {
   id: string;
   name: string;
@@ -19,6 +21,11 @@ export interface Company {
   ats_slug: string | null;
   /** Only keep roles whose location contains this text (e.g. "Akron"). */
   location_filter: string | null;
+  /** 'seed' (added by admin) or 'user' (added from the map). */
+  source?: "seed" | "user";
+  /** Progress of finding the company's job board. */
+  discovery_status?: DiscoveryStatus | null;
+  discovery_note?: string | null;
   job_count?: number;
 }
 

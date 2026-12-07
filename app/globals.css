@@ -66,6 +66,35 @@ ul { list-style: none; margin: 0; padding: 0; }
 .pin span { transform: rotate(45deg); }
 .pin--selected { background: #f04438; }
 
+.hint { margin-top: 6px !important; font-size: 13px !important; }
+.leaflet-container { cursor: crosshair; }
+.leaflet-marker-icon { cursor: pointer; }
+.pin--draft { background: #12b76a; }
+
+.add-form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.add-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.add-form input {
+  padding: 9px 11px; font: inherit; font-size: 14px; font-weight: 400;
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.add-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.add-form small { color: var(--muted); font-weight: 400; }
+.add-form .error { padding: 0; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.primary {
+  padding: 10px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.primary:disabled { opacity: .6; cursor: default; }
+.link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.connect { margin-top: 10px; }
+.searching { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.spinner {
+  width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
 @media (max-width: 760px) {
   .app { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
   .sidebar { order: 2; border-right: 0; border-top: 1px solid var(--line); }

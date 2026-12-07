@@ -2,18 +2,30 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Company, Job } from "@/lib/types";
+import { useDiscovery } from "./useDiscovery";
 
 type State =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; jobs: Job[]; source: "db" | "live" };
 
-export default function CompanyPanel({ company, onBack }: { company: Company; onBack: () => void }) {
+export default function CompanyPanel({
+  company: initial,
+  onBack,
+  onUpdated,
+}: {
+  company: Company;
+  onBack: () => void;
+  onUpdated: (c: Company) => void;
+}) {
+  const company = useDiscovery(initial, onUpdated)!;
+  const searching = company.discovery_status === "pending";
   const [state, setState] = useState<State>({ status: "loading" });
   const [filter, setFilter] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
 
   useEffect(() => {
+    if (searching) return;
     let cancelled = false;
     setState({ status: "loading" });
     fetch(`/api/companies/${encodeURIComponent(company.id)}/jobs`)
@@ -27,7 +39,7 @@ export default function CompanyPanel({ company, onBack }: { company: Company; on
     return () => {
       cancelled = true;
     };
-  }, [company.id]);
+  }, [company.id, company.ats_provider, searching]);
 
   const jobs = useMemo(() => {
     if (state.status !== "ready") return [];
@@ -65,15 +77,17 @@ export default function CompanyPanel({ company, onBack }: { company: Company; on
         </label>
       </div>
 
-      {state.status === "loading" && <p className="muted">Loading open positions…</p>}
+      {!searching && state.status === "loading" && <p className="muted">Loading open positions…</p>}
       {state.status === "error" && <p className="error">{state.message}</p>}
-      {state.status === "ready" && company.ats_provider === "manual" && (
-        <p className="muted">
-          Open positions for {company.name} aren&apos;t connected yet.
-          {company.website ? " Check their careers site above." : ""}
+      {searching && (
+        <p className="searching">
+          <span className="spinner" aria-hidden /> Finding {company.name}&apos;s careers page and open roles…
         </p>
       )}
-      {state.status === "ready" && company.ats_provider !== "manual" && (
+      {!searching && state.status === "ready" && company.ats_provider === "manual" && (
+        <ConnectForm company={company} onStarted={onUpdated} />
+      )}
+      {!searching && state.status === "ready" && company.ats_provider !== "manual" && (
         <>
           <p className="count">
             {jobs.length} of {state.jobs.length} open position{state.jobs.length === 1 ? "" : "s"}
@@ -94,5 +108,51 @@ export default function CompanyPanel({ company, onBack }: { company: Company; on
         </>
       )}
     </section>
+  );
+}
+
+function ConnectForm({ company, onStarted }: { company: Company; onStarted: (c: Company) => void }) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/companies/${encodeURIComponent(company.id)}/connect`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ website: url }),
+      });
+      const d = await r.json();
+      if (r.ok) onStarted(d as Company);
+      else setError(d.error ?? "Something went wrong.");
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="connect">
+      <p className="muted">
+        {company.discovery_note
+          ? `We couldn't find ${company.name}'s open roles automatically. ${company.discovery_note}`
+          : `Open positions for ${company.name} aren't connected yet.`}
+        {company.website ? " You can still check their careers site above." : ""}
+      </p>
+      <form className="add-form" onSubmit={submit}>
+        <label>
+          Know their careers page?
+          <input type="text" inputMode="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="company.com/careers" />
+          <small>Links to Workday, Greenhouse, Lever and Ashby job boards can be connected.</small>
+        </label>
+        {error && <p className="error">{error}</p>}
+        <button className="primary" type="submit" disabled={busy}>{busy ? "Starting…" : "Find open roles"}</button>
+      </form>
+    </div>
   );
 }

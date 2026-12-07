@@ -1,3 +1,4 @@
+import { safeFetchText } from "./net";
 import type { AtsProvider, Job } from "./types";
 
 // Normalised job shape returned by every connector (no DB ids yet).
@@ -8,9 +9,10 @@ const UA = "Mozilla/5.0 (compatible; HireWorld/0.1; job map)";
 
 async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(15_000),
+    ...(init?.cache ? {} : { next: { revalidate: 3600 } }), // cache live GETs for an hour
     ...init,
     headers: { Accept: "application/json", "User-Agent": UA, ...init?.headers },
-    next: { revalidate: 3600 }, // cache live lookups for an hour
   });
   if (!res.ok) throw new Error(`${new URL(url).host} responded ${res.status}`);
   return res.json() as Promise<T>;
@@ -193,21 +195,10 @@ export async function fetchJobsFromAts(
   );
 }
 
-/**
- * Looks through a careers page's HTML for a link to a supported job board.
- * Returns null if none is found (e.g. the page builds its links with JS).
- */
-export async function detectAts(
-  careersUrl: string
-): Promise<{ provider: Exclude<AtsProvider, "manual">; slug: string } | null> {
-  const res = await fetch(careersUrl, {
-    headers: { "User-Agent": UA, Accept: "text/html" },
-    redirect: "follow",
-    cache: "no-store",
-  });
-  // A redirect straight to a board is itself a match.
-  const html = `${res.url}\n${res.ok ? await res.text() : ""}`;
+type Board = { provider: Exclude<AtsProvider, "manual">; slug: string };
 
+/** Finds a supported job-board link in a page's HTML (or its final URL). */
+export function findBoardInHtml(html: string): Board | null {
   const wd = html.match(/([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]+)/);
   if (wd && !["wday", "job"].includes(wd[3])) return { provider: "workday", slug: `${wd[1]}.${wd[2]}/${wd[3]}` };
 
@@ -220,5 +211,33 @@ export async function detectAts(
   const ab = html.match(/jobs\.ashbyhq\.com\/([A-Za-z0-9_.-]+)/);
   if (ab) return { provider: "ashby", slug: ab[1] };
 
+  return null;
+}
+
+/**
+ * Looks for a supported job board starting from a company's website or careers
+ * page: the page itself, then the usual /careers and /jobs paths and
+ * careers./jobs. subdomains. Returns the board and the page it was found on.
+ */
+export async function detectAts(website: string): Promise<(Board & { page: string }) | null> {
+  const start = new URL(website);
+  const root = start.hostname.replace(/^(www|careers|jobs)\./, "");
+  const candidates = [
+    start.toString(),
+    `${start.origin}/careers`,
+    `${start.origin}/jobs`,
+    `https://careers.${root}`,
+    `https://jobs.${root}`,
+  ].filter((u, i, a) => a.indexOf(u) === i);
+
+  for (const candidate of candidates) {
+    try {
+      const { url, ok, text } = await safeFetchText(candidate, { timeoutMs: 8_000 });
+      const board = findBoardInHtml(`${url}\n${ok ? text : ""}`);
+      if (board) return { ...board, page: ok ? url : candidate };
+    } catch {
+      // unreachable candidate: try the next one
+    }
+  }
   return null;
 }

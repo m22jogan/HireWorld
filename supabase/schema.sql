@@ -19,6 +19,9 @@ create table if not exists public.companies (
 
 -- Upgrades for databases created from the first version of this file.
 alter table public.companies add column if not exists location_filter text;
+alter table public.companies add column if not exists source text not null default 'seed';
+alter table public.companies add column if not exists discovery_status text;
+alter table public.companies add column if not exists discovery_note text;
 alter table public.companies alter column lat drop not null;
 alter table public.companies alter column lng drop not null;
 alter table public.companies drop constraint if exists companies_ats_provider_check;
