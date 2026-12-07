@@ -24,9 +24,8 @@ alter table public.companies add column if not exists discovery_status text;
 alter table public.companies add column if not exists discovery_note text;
 alter table public.companies alter column lat drop not null;
 alter table public.companies alter column lng drop not null;
+-- ats_provider is 'manual' or any connector id in lib/ats/providers.ts (validated in code).
 alter table public.companies drop constraint if exists companies_ats_provider_check;
-alter table public.companies add constraint companies_ats_provider_check
-  check (ats_provider in ('greenhouse', 'lever', 'ashby', 'workday', 'manual'));
 
 create table if not exists public.jobs (
   id            uuid primary key default gen_random_uuid(),

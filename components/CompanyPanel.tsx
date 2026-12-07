@@ -91,8 +91,19 @@ export default function CompanyPanel({
         <>
           <p className="count">
             {jobs.length} of {state.jobs.length} open position{state.jobs.length === 1 ? "" : "s"}
+            {company.ats_label ? ` · via ${company.ats_label}` : ""}
             {state.source === "live" ? " · fetched live" : " · from daily sync"}
           </p>
+          {state.jobs.length === 0 && (
+            <p className="muted">
+              {company.discovery_note ?? "No open roles were found right now."}{" "}
+              {company.board_url && (
+                <a href={company.board_url} target="_blank" rel="noreferrer">
+                  View openings{company.ats_label ? ` on ${company.ats_label}` : ""} ↗
+                </a>
+              )}
+            </p>
+          )}
           <ul className="jobs">
             {jobs.map((j) => (
               <li key={j.id}>
@@ -148,7 +159,7 @@ function ConnectForm({ company, onStarted }: { company: Company; onStarted: (c: 
         <label>
           Know their careers page?
           <input type="text" inputMode="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="company.com/careers" />
-          <small>Links to Workday, Greenhouse, Lever and Ashby job boards can be connected.</small>
+          <small>We recognize ~50 hiring systems, incl. Workday, iCIMS, UKG, ADP, Paylocity and Greenhouse.</small>
         </label>
         {error && <p className="error">{error}</p>}
         <button className="primary" type="submit" disabled={busy}>{busy ? "Starting…" : "Find open roles"}</button>

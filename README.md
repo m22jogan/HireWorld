@@ -6,19 +6,20 @@ Built with **Next.js**, **Leaflet + OpenStreetMap** (no map API key needed) and 
 
 ## How job data works
 
-Rather than scraping career pages (which breaks often and can violate site terms), HireWorld reads
-the **public job-board APIs** that most companies' applicant-tracking systems publish:
+HireWorld reads jobs from the **applicant-tracking system (ATS)** each company uses. `lib/ats/providers.ts`
+has one connector per ATS (~50, including Workday, iCIMS, SuccessFactors, Oracle, Taleo, UKG, ADP,
+SmartRecruiters, Dayforce, Paylocity, Paycom, BambooHR, Greenhouse, Lever, Ashby, NEOGOV, PeopleAdmin,
+AppliTrack…). Each connector knows how to:
 
-| Provider   | Endpoint |
-|------------|----------|
-| Greenhouse | `boards-api.greenhouse.io/v1/boards/{slug}/jobs` |
-| Lever      | `api.lever.co/v0/postings/{slug}?mode=json` |
-| Ashby      | `api.ashbyhq.com/posting-api/job-board/{slug}` |
-| Workday    | `{tenant}.wdN.myworkdayjobs.com/wday/cxs/{tenant}/{Site}/jobs` (the JSON feed behind every Workday careers site) |
+1. **recognise** the ATS from a link on a company's careers page, and
+2. **read** its open jobs, preferring the vendor's public JSON feed and otherwise reading the public
+   listing page (schema.org `JobPosting` data, RSS/Atom feeds, or job-detail links).
 
-Each company row stores its provider and board slug, e.g. `greenhouse` / `stripe`, or for Workday
-`workday` / `goodyear.wd1/GoodyearCareers` (from `goodyear.wd1.myworkdayjobs.com/GoodyearCareers`).
-`location_filter` (e.g. `Akron`) keeps only local roles for companies that hire nationally.
+Some vendors (marked `limited`) build their listings with JavaScript, so their jobs may not be readable;
+those companies still get a "View openings" link to their job board.
+
+Each company row stores `ats_provider` (the connector id) and `ats_slug` (the board identifier, e.g.
+`goodyear.wd1/GoodyearCareers` for Workday). `location_filter` (e.g. `Akron`) keeps only local roles.
 
 **You usually don't need to look these up.** Add a company with `ats_provider = 'manual'` and its careers
 page as `website`; the sync job scans that page for a Workday/Greenhouse/Lever/Ashby link and connects it

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { detectAts, fetchJobsFromAts } from "./ats";
+import { detectAts, fetchJobsFromAts, isLimitedProvider, providerLabel } from "./ats";
 import type { Company } from "./types";
 
 export type SyncResult = {
@@ -26,18 +26,18 @@ export async function syncCompany(db: SupabaseClient, c: Company, r: SyncResult 
         await db.from("companies").update({ ats_provider: found.provider, ats_slug: found.slug }).eq("id", c.id);
         c.ats_provider = found.provider;
         c.ats_slug = found.slug;
-        r.detected = `${found.provider}:${found.slug}`;
+        r.detected = `${providerLabel(found.provider)} (${found.slug})`;
       }
     }
     if (c.ats_provider === "manual") {
       r.note = c.website
-        ? "No supported job board found on the careers site."
+        ? "No recognized job board was found on the careers site."
         : "No careers site known yet.";
       await setStatus("no_board", r.note);
       return r;
     }
 
-    const jobs = await fetchJobsFromAts(c.ats_provider, c.ats_slug, c.location_filter);
+    const jobs = await fetchJobsFromAts(c);
     const now = new Date().toISOString();
     if (jobs.length) {
       const { error } = await db
@@ -52,7 +52,15 @@ export async function syncCompany(db: SupabaseClient, c: Company, r: SyncResult 
     const { error: delErr } = await db.from("jobs").delete().eq("company_id", c.id).lt("synced_at", now);
     if (delErr) throw delErr;
     r.jobs = jobs.length;
-    await setStatus("connected", null);
+    const label = providerLabel(c.ats_provider);
+    const note =
+      jobs.length > 0
+        ? null
+        : isLimitedProvider(c.ats_provider)
+          ? `Uses ${label}, whose job list loads in the browser and couldn't be read automatically.`
+          : `Uses ${label}; no open roles were found${c.location_filter ? ` in ${c.location_filter}` : ""}.`;
+    await setStatus("connected", note);
+    if (note) r.note = note;
   } catch (e) {
     r.error = (e as Error).message;
     await setStatus("error", r.error);

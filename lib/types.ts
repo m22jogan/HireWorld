@@ -1,4 +1,5 @@
-export type AtsProvider = "greenhouse" | "lever" | "ashby" | "workday" | "manual";
+/** "manual" (no job board connected) or a connector id from lib/ats/providers.ts, e.g. "workday", "icims". */
+export type AtsProvider = string;
 
 export type DiscoveryStatus = "pending" | "connected" | "no_board" | "error";
 
@@ -17,6 +18,7 @@ export interface Company {
    * Board identifier for the provider:
    *  greenhouse/lever/ashby: the board slug, e.g. "stripe"
    *  workday: "<tenant>.<wdN>/<Site>", e.g. "goodyear.wd1/GoodyearCareers"
+   *  others: see the connector's comment in lib/ats/providers.ts
    */
   ats_slug: string | null;
   /** Only keep roles whose location contains this text (e.g. "Akron"). */
@@ -27,6 +29,9 @@ export interface Company {
   discovery_status?: DiscoveryStatus | null;
   discovery_note?: string | null;
   job_count?: number;
+  /** Added by the API for display: the ATS's name and public job-board URL. */
+  ats_label?: string | null;
+  board_url?: string | null;
 }
 
 export interface Job {
