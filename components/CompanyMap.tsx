@@ -66,7 +66,7 @@ export default function CompanyMap({
         >
           <Tooltip direction="top" offset={[0, -30]}>
             {c.name}
-            {typeof c.job_count === "number" ? ` · ${c.job_count} open roles` : ""}
+            {c.job_count ? ` · ${c.job_count} open role${c.job_count === 1 ? "" : "s"}` : ""}
           </Tooltip>
         </Marker>
       ))}

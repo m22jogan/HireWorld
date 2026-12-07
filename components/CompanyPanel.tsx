@@ -77,6 +77,7 @@ export default function CompanyPanel({ company, onBack }: { company: Company; on
         <>
           <p className="count">
             {jobs.length} of {state.jobs.length} open position{state.jobs.length === 1 ? "" : "s"}
+            {state.source === "live" ? " · fetched live" : " · from daily sync"}
           </p>
           <ul className="jobs">
             {jobs.map((j) => (

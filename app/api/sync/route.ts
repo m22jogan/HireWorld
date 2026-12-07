@@ -84,5 +84,8 @@ export async function GET(req: Request) {
     })
   );
 
+  // Shows up in Vercel -> Logs so you can see what each company did.
+  console.log("[sync]", JSON.stringify([...results.values()]));
+
   return NextResponse.json({ syncedAt: new Date().toISOString(), results: [...results.values()] });
 }

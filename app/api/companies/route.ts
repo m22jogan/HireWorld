@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { listCompanies } from "@/lib/data";
 
-export const revalidate = 300;
+// Always read fresh counts from the database (the query is cheap).
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
