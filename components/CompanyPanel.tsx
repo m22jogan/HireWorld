@@ -67,7 +67,13 @@ export default function CompanyPanel({ company, onBack }: { company: Company; on
 
       {state.status === "loading" && <p className="muted">Loading open positions…</p>}
       {state.status === "error" && <p className="error">{state.message}</p>}
-      {state.status === "ready" && (
+      {state.status === "ready" && company.ats_provider === "manual" && (
+        <p className="muted">
+          Open positions for {company.name} aren&apos;t connected yet.
+          {company.website ? " Check their careers site above." : ""}
+        </p>
+      )}
+      {state.status === "ready" && company.ats_provider !== "manual" && (
         <>
           <p className="count">
             {jobs.length} of {state.jobs.length} open position{state.jobs.length === 1 ? "" : "s"}

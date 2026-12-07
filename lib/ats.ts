@@ -4,13 +4,15 @@ import type { AtsProvider, Job } from "./types";
 export type FetchedJob = Omit<Job, "id" | "company_id">;
 
 const REMOTE_RE = /\bremote\b/i;
+const UA = "Mozilla/5.0 (compatible; HireWorld/0.1; job map)";
 
-async function getJson<T>(url: string): Promise<T> {
+async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    headers: { Accept: "application/json" },
+    ...init,
+    headers: { Accept: "application/json", "User-Agent": UA, ...init?.headers },
     next: { revalidate: 3600 }, // cache live lookups for an hour
   });
-  if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  if (!res.ok) throw new Error(`${new URL(url).host} responded ${res.status}`);
   return res.json() as Promise<T>;
 }
 
@@ -96,17 +98,127 @@ async function ashby(slug: string): Promise<FetchedJob[]> {
     }));
 }
 
+// Workday career sites (<tenant>.wdN.myworkdayjobs.com/<Site>) expose the JSON
+// endpoint their own search page uses. Slug format: "<tenant>.<wdN>/<Site>".
+const WORKDAY_PAGE = 20; // Workday's max page size
+const WORKDAY_MAX = 1000; // safety cap per company
+
+function workdayPostedOn(text?: string): string | null {
+  if (!text) return null;
+  const now = Date.now();
+  if (/today/i.test(text)) return new Date(now).toISOString();
+  if (/yesterday/i.test(text)) return new Date(now - 864e5).toISOString();
+  const m = text.match(/(\d+)\+?\s+days?/i);
+  return m ? new Date(now - Number(m[1]) * 864e5).toISOString() : null;
+}
+
+async function workday(slug: string, searchText: string | null): Promise<FetchedJob[]> {
+  const m = slug.match(/^([\w-]+)\.(wd\d+)\/([\w-]+)$/);
+  if (!m) throw new Error(`Bad Workday slug "${slug}" (expected tenant.wdN/Site)`);
+  const [, tenant, wd, site] = m;
+  const host = `${tenant}.${wd}.myworkdayjobs.com`;
+  const api = `https://${host}/wday/cxs/${tenant}/${site}/jobs`;
+
+  type R = {
+    total?: number;
+    jobPostings?: {
+      title: string;
+      externalPath: string;
+      locationsText?: string;
+      postedOn?: string;
+      bulletFields?: string[];
+    }[];
+  };
+
+  async function run(search: string) {
+    const out: NonNullable<R["jobPostings"]> = [];
+    let total = Infinity;
+    for (let offset = 0; offset < Math.min(total, WORKDAY_MAX); offset += WORKDAY_PAGE) {
+      const page = await getJson<R>(api, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appliedFacets: {}, limit: WORKDAY_PAGE, offset, searchText: search }),
+        cache: "no-store",
+      });
+      if (offset === 0) total = page.total ?? 0;
+      const posts = page.jobPostings ?? [];
+      out.push(...posts);
+      if (posts.length < WORKDAY_PAGE) break;
+    }
+    return out;
+  }
+
+  // Searching by location keyword keeps big employers' result sets small;
+  // fall back to the full list if the keyword search finds nothing.
+  let posts = searchText ? await run(searchText) : [];
+  if (posts.length === 0) posts = await run("");
+
+  return posts.map((p) => ({
+    external_id: p.bulletFields?.[0] ?? p.externalPath,
+    title: p.title,
+    department: null,
+    location: p.locationsText ?? null,
+    remote: REMOTE_RE.test(p.locationsText ?? ""),
+    url: `https://${host}/en-US/${site}${p.externalPath}`,
+    posted_at: workdayPostedOn(p.postedOn),
+  }));
+}
+
+/** Keep jobs whose location mentions `filter` (plus multi-location/remote ones). */
+function applyLocationFilter(jobs: FetchedJob[], filter: string | null): FetchedJob[] {
+  if (!filter) return jobs;
+  const f = filter.toLowerCase();
+  return jobs.filter(
+    (j) => !j.location || j.location.toLowerCase().includes(f) || /\d+\s+locations/i.test(j.location)
+  );
+}
+
 export async function fetchJobsFromAts(
   provider: AtsProvider,
-  slug: string | null
+  slug: string | null,
+  locationFilter: string | null = null
 ): Promise<FetchedJob[]> {
   if (!slug || provider === "manual") return [];
+  let jobs: FetchedJob[];
   switch (provider) {
-    case "greenhouse":
-      return greenhouse(slug);
-    case "lever":
-      return lever(slug);
-    case "ashby":
-      return ashby(slug);
+    case "greenhouse": jobs = await greenhouse(slug); break;
+    case "lever": jobs = await lever(slug); break;
+    case "ashby": jobs = await ashby(slug); break;
+    case "workday": jobs = await workday(slug, locationFilter); break;
   }
+  // De-duplicate on external_id (boards occasionally repeat postings).
+  const seen = new Set<string>();
+  return applyLocationFilter(jobs, locationFilter).filter(
+    (j) => !seen.has(j.external_id) && seen.add(j.external_id)
+  );
+}
+
+/**
+ * Looks through a careers page's HTML for a link to a supported job board.
+ * Returns null if none is found (e.g. the page builds its links with JS).
+ */
+export async function detectAts(
+  careersUrl: string
+): Promise<{ provider: Exclude<AtsProvider, "manual">; slug: string } | null> {
+  const res = await fetch(careersUrl, {
+    headers: { "User-Agent": UA, Accept: "text/html" },
+    redirect: "follow",
+    cache: "no-store",
+  });
+  // A redirect straight to a board is itself a match.
+  const html = `${res.url}\n${res.ok ? await res.text() : ""}`;
+
+  const wd = html.match(/([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]+)/);
+  if (wd && !["wday", "job"].includes(wd[3])) return { provider: "workday", slug: `${wd[1]}.${wd[2]}/${wd[3]}` };
+
+  const gh = html.match(/(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io\/(?:embed\/job_board(?:\/js)?\?for=)?([A-Za-z0-9_-]+)/);
+  if (gh && gh[1] !== "embed") return { provider: "greenhouse", slug: gh[1] };
+
+  const lv = html.match(/jobs\.lever\.co\/([A-Za-z0-9_-]+)/);
+  if (lv) return { provider: "lever", slug: lv[1] };
+
+  const ab = html.match(/jobs\.ashbyhq\.com\/([A-Za-z0-9_.-]+)/);
+  if (ab) return { provider: "ashby", slug: ab[1] };
+
+  return null;
 }

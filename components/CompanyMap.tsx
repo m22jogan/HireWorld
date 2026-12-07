@@ -15,7 +15,7 @@ function pin(company: Company, selected: boolean) {
   });
 }
 
-function FlyToSelected({ company }: { company: Company | undefined }) {
+function FlyToSelected({ company }: { company: Placed | undefined }) {
   const map = useMap();
   useEffect(() => {
     if (company) map.flyTo([company.lat, company.lng], Math.max(map.getZoom(), 13));
@@ -23,20 +23,24 @@ function FlyToSelected({ company }: { company: Company | undefined }) {
   return null;
 }
 
-function FitToCompanies({ companies }: { companies: Company[] }) {
+function FitToCompanies({ companies }: { companies: Placed[] }) {
   const map = useMap();
+  const key = companies.map((c) => c.id).join(",");
   useEffect(() => {
     if (companies.length === 0) return;
     map.fitBounds(
       L.latLngBounds(companies.map((c) => [c.lat, c.lng] as [number, number])),
       { padding: [40, 40], maxZoom: 13 }
     );
-  }, [companies, map]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, map]);
   return null;
 }
 
+type Placed = Company & { lat: number; lng: number };
+
 export default function CompanyMap({
-  companies,
+  companies: all,
   selectedId,
   onSelect,
 }: {
@@ -44,8 +48,9 @@ export default function CompanyMap({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
+  const companies = all.filter((c): c is Placed => c.lat != null && c.lng != null);
   return (
-    <MapContainer center={[39.5, -98.35]} zoom={4} style={{ height: "100%", width: "100%" }}>
+    <MapContainer center={[41.0814, -81.519]} zoom={12} style={{ height: "100%", width: "100%" }}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

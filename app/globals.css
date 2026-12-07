@@ -40,6 +40,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 }
 .company-list li button:hover, .jobs li a:hover { background: var(--accent-soft); }
 .name, .title { font-weight: 600; font-size: 15px; }
+.badge {
+  margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent);
+}
 .meta { color: var(--muted); font-size: 13px; }
 .muted { color: var(--muted); font-size: 14px; padding: 0 12px; }
 .error { color: var(--danger); font-size: 14px; padding: 0 12px; }

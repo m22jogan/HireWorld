@@ -1,13 +1,23 @@
 import type { Company } from "./types";
 
-// Sample companies used when Supabase isn't configured. Their open roles are
-// fetched live from each company's public job-board API.
+// Used when Supabase isn't configured. Keep in sync with supabase/seed.sql.
+// Coordinates are approximate. Companies marked "manual" are auto-detected
+// (Workday/Greenhouse/Lever/Ashby) from their careers page by /api/sync.
+const c = (
+  id: string, name: string, industry: string, address: string, lat: number, lng: number,
+  website: string, ats_provider: Company["ats_provider"] = "manual", ats_slug: string | null = null,
+  location_filter: string | null = null
+): Company => ({ id, name, industry, address, lat, lng, website, ats_provider, ats_slug, location_filter, logo_url: null });
+
 export const SEED_COMPANIES: Company[] = [
-  { id: "airbnb", name: "Airbnb", website: "https://careers.airbnb.com", logo_url: null, industry: "Travel", address: "888 Brannan St, San Francisco, CA", lat: 37.7718, lng: -122.4036, ats_provider: "greenhouse", ats_slug: "airbnb" },
-  { id: "stripe", name: "Stripe", website: "https://stripe.com/jobs", logo_url: null, industry: "Fintech", address: "354 Oyster Point Blvd, South San Francisco, CA", lat: 37.664, lng: -122.39, ats_provider: "greenhouse", ats_slug: "stripe" },
-  { id: "figma", name: "Figma", website: "https://www.figma.com/careers", logo_url: null, industry: "Design Software", address: "760 Market St, San Francisco, CA", lat: 37.7873, lng: -122.4039, ats_provider: "greenhouse", ats_slug: "figma" },
-  { id: "discord", name: "Discord", website: "https://discord.com/careers", logo_url: null, industry: "Social", address: "444 De Haro St, San Francisco, CA", lat: 37.7633, lng: -122.4019, ats_provider: "greenhouse", ats_slug: "discord" },
-  { id: "openai", name: "OpenAI", website: "https://openai.com/careers", logo_url: null, industry: "AI", address: "1455 3rd St, San Francisco, CA", lat: 37.768, lng: -122.3893, ats_provider: "ashby", ats_slug: "openai" },
-  { id: "ramp", name: "Ramp", website: "https://ramp.com/careers", logo_url: null, industry: "Fintech", address: "28 W 23rd St, New York, NY", lat: 40.742, lng: -73.9918, ats_provider: "ashby", ats_slug: "ramp" },
-  { id: "palantir", name: "Palantir", website: "https://www.palantir.com/careers", logo_url: null, industry: "Software", address: "1200 17th St, Denver, CO", lat: 39.7516, lng: -104.9985, ats_provider: "lever", ats_slug: "palantir" },
+  c("goodyear", "Goodyear Tire & Rubber", "Manufacturing", "200 Innovation Way, Akron, OH 44316", 41.0447, -81.4870, "https://jobs.goodyear.com", "workday", "goodyear.wd1/GoodyearCareers", "Akron"),
+  c("firstenergy", "FirstEnergy", "Utilities", "76 S Main St, Akron, OH 44308", 41.0828, -81.5185, "https://firstenergycorp.com/careers.html", "manual", null, "Akron"),
+  c("signet", "Signet Jewelers", "Retail", "375 Ghent Rd, Akron, OH 44333", 41.1307, -81.6185, "https://www.signetjewelers.com/careers/", "manual", null, "Akron"),
+  c("gojo", "GOJO Industries", "Manufacturing", "1 GOJO Plaza, Akron, OH 44311", 41.0705, -81.5197, "https://gojo.com/en/Top-Level-Pages/Careers/working-at-gojo"),
+  c("summa", "Summa Health", "Healthcare", "141 N Forge St, Akron, OH 44304", 41.0810, -81.5080, "https://www.summahealth.org/careers/jobs-at-summa"),
+  c("akron-childrens", "Akron Children's Hospital", "Healthcare", "1 Perkins Square, Akron, OH 44308", 41.0800, -81.5260, "https://www.akronchildrens.org/careers"),
+  c("akron-general", "Cleveland Clinic Akron General", "Healthcare", "1 Akron General Ave, Akron, OH 44307", 41.0745, -81.5370, "https://jobs.clevelandclinic.org", "manual", null, "Akron"),
+  c("uakron", "The University of Akron", "Education", "302 E Buchtel Ave, Akron, OH 44325", 41.0760, -81.5110, "https://www.uakron.edu/hr/job-openings/"),
+  c("babcock", "Babcock & Wilcox", "Energy", "1200 E Market St, Akron, OH 44305", 41.0742, -81.4935, "https://www.babcock.com/careers", "manual", null, "Akron"),
+  c("myers", "Myers Industries", "Manufacturing", "1293 S Main St, Akron, OH 44301", 41.0560, -81.5240, "https://myersindustries.com/careers/", "manual", null, "Akron"),
 ];

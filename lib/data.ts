@@ -44,7 +44,7 @@ export async function listJobs(companyId: string): Promise<{ company: Company; j
 
   let fetched;
   try {
-    fetched = await fetchJobsFromAts(company.ats_provider, company.ats_slug);
+    fetched = await fetchJobsFromAts(company.ats_provider, company.ats_slug, company.location_filter);
   } catch (e) {
     throw new Error(`Couldn't reach ${company.name}'s job board right now (${(e as Error).message}).`);
   }

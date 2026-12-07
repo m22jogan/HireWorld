@@ -1,21 +1,29 @@
--- HireWorld schema. Run in the Supabase SQL editor (or `supabase db push`).
+-- HireWorld schema. Run in the Supabase SQL editor. Safe to re-run.
 
 create extension if not exists pgcrypto;
 
 create table if not exists public.companies (
-  id            text primary key default gen_random_uuid()::text,
-  name          text not null,
-  website       text,
-  logo_url      text,
-  industry      text,
-  address       text,
-  lat           double precision not null,
-  lng           double precision not null,
-  ats_provider  text not null default 'manual'
-                check (ats_provider in ('greenhouse', 'lever', 'ashby', 'manual')),
-  ats_slug      text,
-  created_at    timestamptz not null default now()
+  id              text primary key default gen_random_uuid()::text,
+  name            text not null,
+  website         text,
+  logo_url        text,
+  industry        text,
+  address         text,
+  lat             double precision,          -- filled automatically from address if null
+  lng             double precision,
+  ats_provider    text not null default 'manual',
+  ats_slug        text,
+  location_filter text,                      -- e.g. 'Akron': only keep roles in that location
+  created_at      timestamptz not null default now()
 );
+
+-- Upgrades for databases created from the first version of this file.
+alter table public.companies add column if not exists location_filter text;
+alter table public.companies alter column lat drop not null;
+alter table public.companies alter column lng drop not null;
+alter table public.companies drop constraint if exists companies_ats_provider_check;
+alter table public.companies add constraint companies_ats_provider_check
+  check (ats_provider in ('greenhouse', 'lever', 'ashby', 'workday', 'manual'));
 
 create table if not exists public.jobs (
   id            uuid primary key default gen_random_uuid(),
@@ -33,7 +41,8 @@ create table if not exists public.jobs (
 
 create index if not exists jobs_company_idx on public.jobs (company_id);
 
-create or replace view public.companies_with_job_counts
+drop view if exists public.companies_with_job_counts;
+create view public.companies_with_job_counts
 with (security_invoker = true) as
 select c.*, coalesce(j.n, 0)::int as job_count
 from public.companies c

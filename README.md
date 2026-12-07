@@ -14,14 +14,21 @@ the **public job-board APIs** that most companies' applicant-tracking systems pu
 | Greenhouse | `boards-api.greenhouse.io/v1/boards/{slug}/jobs` |
 | Lever      | `api.lever.co/v0/postings/{slug}?mode=json` |
 | Ashby      | `api.ashbyhq.com/posting-api/job-board/{slug}` |
+| Workday    | `{tenant}.wdN.myworkdayjobs.com/wday/cxs/{tenant}/{Site}/jobs` (the JSON feed behind every Workday careers site) |
 
-Each company row stores its provider and board slug (e.g. `boards.greenhouse.io/stripe` → `greenhouse` / `stripe`).
+Each company row stores its provider and board slug, e.g. `greenhouse` / `stripe`, or for Workday
+`workday` / `goodyear.wd1/GoodyearCareers` (from `goodyear.wd1.myworkdayjobs.com/GoodyearCareers`).
+`location_filter` (e.g. `Akron`) keeps only local roles for companies that hire nationally.
+
+**You usually don't need to look these up.** Add a company with `ats_provider = 'manual'` and its careers
+page as `website`; the sync job scans that page for a Workday/Greenhouse/Lever/Ashby link and connects it
+automatically. Leave `lat`/`lng` empty and it geocodes the `address` too (OpenStreetMap Nominatim).
 
 - **`/api/sync`** runs daily (Vercel Cron) and copies every company's openings into the `jobs` table,
   removing roles that were taken down.
 - If a company has nothing synced yet, the app falls back to a live, hour-cached call to its job board.
-- Companies with `ats_provider = 'manual'` are shown on the map without open roles (room to add a
-  manual-entry or employer-submission flow later).
+- Companies that stay `manual` (no supported board found) appear on the map with a link to their careers site.
+  The sync response lists them so you can set `ats_provider`/`ats_slug` by hand.
 
 ## Run locally
 
@@ -30,7 +37,7 @@ npm install
 npm run dev
 ```
 
-With no environment variables set, the app runs on the 7 sample companies in `lib/seed.ts` and loads jobs live.
+With no environment variables set, the app runs on the Akron sample companies in `lib/seed.ts` and loads jobs live.
 
 ## Connect Supabase
 
@@ -45,11 +52,13 @@ With no environment variables set, the app runs on the 7 sample companies in `li
 ## Add a company
 
 ```sql
-insert into companies (name, website, industry, address, lat, lng, ats_provider, ats_slug)
-values ('Acme', 'https://acme.com/careers', 'Robotics', '1 Main St, Austin, TX', 30.2672, -97.7431, 'greenhouse', 'acme');
+insert into companies (name, website, industry, address)
+values ('Acme', 'https://acme.com/careers', 'Robotics', '1 S Main St, Akron, OH 44308');
 ```
+
+The next sync places it on the map and connects its job board if it can find one.
 
 ## Deploy
 
-Import the repo into [Vercel](https://vercel.com), add the same env vars, and the cron in `vercel.json`
-keeps listings fresh daily.
+Import the repo into [Vercel](https://vercel.com), add the same env vars plus `CRON_SECRET`, and the cron in
+`vercel.json` keeps listings fresh daily. To run a sync immediately: Vercel → project → Settings → Cron Jobs → **Run**.

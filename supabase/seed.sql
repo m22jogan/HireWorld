@@ -1,9 +1,16 @@
-insert into public.companies (id, name, website, industry, address, lat, lng, ats_provider, ats_slug) values
-  ('airbnb',   'Airbnb',   'https://careers.airbnb.com',        'Travel',          '888 Brannan St, San Francisco, CA',             37.7718, -122.4036, 'greenhouse', 'airbnb'),
-  ('stripe',   'Stripe',   'https://stripe.com/jobs',           'Fintech',         '354 Oyster Point Blvd, South San Francisco, CA', 37.6640, -122.3900, 'greenhouse', 'stripe'),
-  ('figma',    'Figma',    'https://www.figma.com/careers',     'Design Software', '760 Market St, San Francisco, CA',              37.7873, -122.4039, 'greenhouse', 'figma'),
-  ('discord',  'Discord',  'https://discord.com/careers',       'Social',          '444 De Haro St, San Francisco, CA',             37.7633, -122.4019, 'greenhouse', 'discord'),
-  ('openai',   'OpenAI',   'https://openai.com/careers',        'AI',              '1455 3rd St, San Francisco, CA',                37.7680, -122.3893, 'ashby',      'openai'),
-  ('ramp',     'Ramp',     'https://ramp.com/careers',          'Fintech',         '28 W 23rd St, New York, NY',                    40.7420,  -73.9918, 'ashby',      'ramp'),
-  ('palantir', 'Palantir', 'https://www.palantir.com/careers',  'Software',        '1200 17th St, Denver, CO',                      39.7516, -104.9985, 'lever',      'palantir')
+-- Akron, OH employers. Coordinates are approximate (set lat/lng to null to
+-- have the sync job geocode the address instead). Companies left as 'manual'
+-- are auto-connected by /api/sync if their careers page links to a Workday,
+-- Greenhouse, Lever or Ashby board.
+insert into public.companies (id, name, industry, address, lat, lng, website, ats_provider, ats_slug, location_filter) values
+  ('goodyear',        'Goodyear Tire & Rubber',         'Manufacturing', '200 Innovation Way, Akron, OH 44316', 41.0447, -81.4870, 'https://jobs.goodyear.com',                                    'workday', 'goodyear.wd1/GoodyearCareers', 'Akron'),
+  ('firstenergy',     'FirstEnergy',                    'Utilities',     '76 S Main St, Akron, OH 44308',       41.0828, -81.5185, 'https://firstenergycorp.com/careers.html',                    'manual',  null, 'Akron'),
+  ('signet',          'Signet Jewelers',                'Retail',        '375 Ghent Rd, Akron, OH 44333',       41.1307, -81.6185, 'https://www.signetjewelers.com/careers/',                     'manual',  null, 'Akron'),
+  ('gojo',            'GOJO Industries',                'Manufacturing', '1 GOJO Plaza, Akron, OH 44311',       41.0705, -81.5197, 'https://gojo.com/en/Top-Level-Pages/Careers/working-at-gojo', 'manual',  null, null),
+  ('summa',           'Summa Health',                   'Healthcare',    '141 N Forge St, Akron, OH 44304',     41.0810, -81.5080, 'https://www.summahealth.org/careers/jobs-at-summa',           'manual',  null, null),
+  ('akron-childrens', 'Akron Children''s Hospital',     'Healthcare',    '1 Perkins Square, Akron, OH 44308',   41.0800, -81.5260, 'https://www.akronchildrens.org/careers',                      'manual',  null, null),
+  ('akron-general',   'Cleveland Clinic Akron General', 'Healthcare',    '1 Akron General Ave, Akron, OH 44307',41.0745, -81.5370, 'https://jobs.clevelandclinic.org',                            'manual',  null, 'Akron'),
+  ('uakron',          'The University of Akron',        'Education',     '302 E Buchtel Ave, Akron, OH 44325',  41.0760, -81.5110, 'https://www.uakron.edu/hr/job-openings/',                     'manual',  null, null),
+  ('babcock',         'Babcock & Wilcox',               'Energy',        '1200 E Market St, Akron, OH 44305',   41.0742, -81.4935, 'https://www.babcock.com/careers',                             'manual',  null, 'Akron'),
+  ('myers',           'Myers Industries',               'Manufacturing', '1293 S Main St, Akron, OH 44301',     41.0560, -81.5240, 'https://myersindustries.com/careers/',                        'manual',  null, 'Akron')
 on conflict (id) do nothing;

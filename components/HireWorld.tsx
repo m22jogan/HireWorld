@@ -39,7 +39,7 @@ export default function HireWorld() {
       <aside className="sidebar">
         <header className="brand">
           <h1>HireWorld</h1>
-          <p>Click a company on the map to see open roles.</p>
+          <p>Who&apos;s hiring around Akron, OH. Click a company to see open roles.</p>
         </header>
 
         <input
@@ -58,7 +58,12 @@ export default function HireWorld() {
             {visible.map((c) => (
               <li key={c.id}>
                 <button onClick={() => setSelectedId(c.id)}>
-                  <span className="name">{c.name}</span>
+                  <span className="name">
+                    {c.name}
+                    {typeof c.job_count === "number" && c.job_count > 0 && (
+                      <span className="badge">{c.job_count}</span>
+                    )}
+                  </span>
                   <span className="meta">
                     {[c.industry, c.address?.split(",").slice(-2).join(",").trim()]
                       .filter(Boolean)
