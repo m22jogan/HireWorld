@@ -344,33 +344,73 @@ const avature: Connector = {
 // ---------------------------------------------------------------------------
 // Eightfold AI: <co>.eightfold.ai/careers  (needs the company's domain)
 // ---------------------------------------------------------------------------
+// Slug: "<sub>" or "<sub>?location=...&filter_distance=..." — location search
+// settings copied from a careers link (e.g. eaton.eightfold.ai/careers?location=
+// Cleveland%2C+Ohio%2C+US&filter_distance=80) so big employers return local roles.
+const EIGHTFOLD_PARAMS = ["location", "filter_distance", "filter_include_remote"];
+
+function eightfoldSlug(m: RegExpMatchArray): string | null {
+  const sub = notReserved(m[1]);
+  if (!sub) return null;
+  const query = new URLSearchParams((m[2] ?? "").replace(/&amp;/g, "&"));
+  const keep = new URLSearchParams();
+  for (const k of EIGHTFOLD_PARAMS) {
+    const v = query.get(k);
+    if (v) keep.set(k, v);
+  }
+  return keep.size ? `${sub}?${keep}` : sub;
+}
+
+function parseEightfoldSlug(slug: string) {
+  const [sub, qs = ""] = slug.split("?");
+  return { sub, params: new URLSearchParams(qs) };
+}
+
 const eightfold: Connector = {
   id: "eightfold",
   label: "Eightfold AI",
-  detect: match(/([a-z0-9-]+)\.eightfold\.ai\/careers/i, (m) => notReserved(m[1])),
-  boardUrl: (sub) => `https://${sub}.eightfold.ai/careers`,
-  api: async (sub, { website }) => {
-    const domain = website ? new URL(website).hostname.replace(/^(www|careers|jobs)\./, "") : `${sub}.com`;
+  detect: match(/([a-z0-9-]+)\.eightfold\.ai\/careers\/?(?:\?([^"'\s<>#]*))?/i, eightfoldSlug),
+  boardUrl: (slug) => {
+    const { sub, params } = parseEightfoldSlug(slug);
+    return `https://${sub}.eightfold.ai/careers${params.size ? `?${params}` : ""}`;
+  },
+  api: async (slug, { website }) => {
+    const { sub, params } = parseEightfoldSlug(slug);
+    // The API wants the employer's own domain (e.g. eaton.com).
+    let domain = `${sub}.com`;
+    if (website) {
+      const host = new URL(website).hostname.replace(/^(www|careers|jobs)\./, "");
+      if (!host.endsWith("eightfold.ai")) domain = host;
+    }
+    const search = new URLSearchParams({ domain });
+    params.forEach((v, k) => search.set(k, v));
+    if (params.has("location")) search.set("sort_by", "distance");
+
     type P = { id: number; name: string; location?: string; locations?: string[]; department?: string; t_create?: number; canonicalPositionUrl?: string; work_location_option?: string };
     type R = { positions?: P[]; count?: number };
+    const out: P[] = [];
     let total = Infinity;
-    const ps = await paginate(async (p) => {
-      if (p * 100 >= Math.min(total, 1000)) return [];
-      const r = await getJson<R>(`https://${sub}.eightfold.ai/api/apply/v2/jobs?domain=${encodeURIComponent(domain)}&start=${p * 100}&num=100`);
-      if (p === 0) total = r.count ?? 0;
-      return r.positions ?? [];
-    });
-    return ps.map((p) => ({
+    // Page by what the server actually returns (it may cap the page size).
+    while (out.length < Math.min(total, 1000)) {
+      search.set("start", String(out.length));
+      search.set("num", "100");
+      const r = await getJson<R>(`https://${sub}.eightfold.ai/api/apply/v2/jobs?${search}`);
+      if (total === Infinity) total = r.count ?? 0;
+      const page = r.positions ?? [];
+      if (page.length === 0) break;
+      out.push(...page);
+    }
+    return out.map((p) => ({
       external_id: String(p.id),
       title: p.name,
       department: p.department ?? null,
       location: p.location ?? p.locations?.[0] ?? null,
       remote: /remote/i.test(p.work_location_option ?? "") || REMOTE_RE.test(p.location ?? ""),
-      url: p.canonicalPositionUrl ?? `https://${sub}.eightfold.ai/careers/job/${p.id}`,
+      url: p.canonicalPositionUrl ?? `https://${sub}.eightfold.ai/careers?pid=${p.id}`,
       posted_at: p.t_create ? new Date(p.t_create * 1000).toISOString() : null,
     }));
   },
-  jobLink: () => /\/careers\/job\/(\d+)/,
+  jobLink: () => /[?&]pid=(\d+)|\/careers\/job\/(\d+)/,
 };
 
 // ---------------------------------------------------------------------------

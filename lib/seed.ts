@@ -19,5 +19,6 @@ export const SEED_COMPANIES: Company[] = [
   c("akron-general", "Cleveland Clinic Akron General", "Healthcare", "1 Akron General Ave, Akron, OH 44307", 41.0745, -81.5370, "https://jobs.clevelandclinic.org", "manual", null, "Akron"),
   c("uakron", "The University of Akron", "Education", "302 E Buchtel Ave, Akron, OH 44325", 41.0760, -81.5110, "https://www.uakron.edu/hr/job-openings/"),
   c("babcock", "Babcock & Wilcox", "Energy", "1200 E Market St, Akron, OH 44305", 41.0742, -81.4935, "https://www.babcock.com/careers", "manual", null, "Akron"),
+  c("eaton", "Eaton", "Manufacturing", "1000 Eaton Blvd, Cleveland, OH 44122", 41.4602, -81.4906, "https://www.eaton.com/us/en-us/company/careers.html", "eightfold", "eaton?location=Cleveland%2C+Ohio%2C+US&filter_distance=80&filter_include_remote=1"),
   c("myers", "Myers Industries", "Manufacturing", "1293 S Main St, Akron, OH 44301", 41.0560, -81.5240, "https://myersindustries.com/careers/", "manual", null, "Akron"),
 ];

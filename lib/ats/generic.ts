@@ -98,7 +98,7 @@ export function jobsFromLinks(html: string, pageUrl: string, jobLink: RegExp): F
     }
     const hit = href.match(jobLink);
     if (!hit) continue;
-    const id = hit[1] ?? href;
+    const id = hit.slice(1).find(Boolean) ?? href;
     const title = stripTags(m[2]);
     if (!title || title.length > 200 || NOT_A_TITLE.test(title)) {
       if (!byId.has(id)) byId.set(id, { external_id: id, title: "", department: null, location: null, remote: false, url: href, posted_at: null });
