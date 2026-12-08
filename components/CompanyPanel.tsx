@@ -85,7 +85,16 @@ export default function CompanyPanel({
       </div>
 
       {!searching && state.status === "loading" && <p className="muted">Loading open positions…</p>}
-      {state.status === "error" && <p className="error">{state.message}</p>}
+      {state.status === "error" && (
+        <p className="muted">
+          We couldn&apos;t load {company.name}&apos;s openings automatically: {state.message}{" "}
+          {company.board_url && (
+            <a href={company.board_url} target="_blank" rel="noreferrer">
+              View openings{company.ats_label ? ` on ${company.ats_label}` : ""} ↗
+            </a>
+          )}
+        </p>
+      )}
       {searching && (
         <p className="searching">
           <span className="spinner" aria-hidden /> Finding {company.name}&apos;s careers page and open roles…

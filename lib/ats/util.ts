@@ -28,7 +28,13 @@ export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { Accept: "application/json", "User-Agent": UA, ...init?.headers },
   });
-  if (!res.ok) throw new Error(`${new URL(url).host} responded ${res.status}`);
+  if (!res.ok) {
+    const host = new URL(url).host;
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(`${host} doesn't allow automated access to its job list (${res.status})`);
+    }
+    throw new Error(`${host} responded ${res.status}`);
+  }
   return res.json() as Promise<T>;
 }
 

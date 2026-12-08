@@ -993,6 +993,35 @@ const bullhorn: Connector = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Infor HR (Lawson) Candidate Self-Service:
+//   <tenant>.cloud.infor.com[:port]/lmghr/CandidateSelfService/controller.servlet
+//     ?dataarea=..&context.session.key.HROrganization=..&context.session.key.JobBoard=..
+// The job list is built by a JavaScript app with no public feed, so we link to it.
+// slug "host[:port]|dataarea|org|board"
+// ---------------------------------------------------------------------------
+const infor: Connector = {
+  id: "infor",
+  label: "Infor",
+  detect: (html) => {
+    const m = html.match(/([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:cloud\.)?infor\.com(?::\d+)?)\/([a-z0-9]+)\/CandidateSelfService\/controller\.servlet\?([^"'\s<>#]+)/i);
+    if (!m) return null;
+    const q = new URLSearchParams(m[3].replace(/&amp;/g, "&"));
+    const area = q.get("dataarea") ?? m[2];
+    const org = q.get("context.session.key.HROrganization") ?? "";
+    const board = q.get("context.session.key.JobBoard") ?? "EXTERNAL";
+    return `${m[1]}|${m[2]}|${area}|${org}|${board}`;
+  },
+  boardUrl: (slug) => {
+    const [host, app, area, org, board] = slug.split("|");
+    const q = new URLSearchParams({ dataarea: area });
+    if (org) q.set("context.session.key.HROrganization", org);
+    q.set("context.session.key.JobBoard", board);
+    return `https://${host}/${app}/CandidateSelfService/controller.servlet?${q}`;
+  },
+  limited: true,
+};
+
 /** All connectors, in detection order. */
 export const CONNECTORS: Connector[] = [
   workday, icims, successfactors, oracle, taleo, ukgpro, ukgready, adp, smartrecruiters, dayforce,
@@ -1000,6 +1029,7 @@ export const CONNECTORS: Connector[] = [
   recruitee, jazzhr, breezy, bamboohr, rippling, zoho, applicantstack, paycom, paylocity, isolved,
   paycor, hireology, applitrack, schoolspring, peopleadmin, pageup, neogov, tenstreet, harri,
   fountain, paradox, cornerstone, jobappnetwork, clearcompany, applicantpro, mitratech, crelate, bullhorn,
+  infor,
 ];
 
 export const CONNECTOR_BY_ID = new Map(CONNECTORS.map((c) => [c.id, c]));
