@@ -64,3 +64,79 @@ create policy "public read companies" on public.companies for select using (true
 
 drop policy if exists "public read jobs" on public.jobs;
 create policy "public read jobs" on public.jobs for select using (true);
+
+-- ---------------------------------------------------------------------------
+-- Accounts (Supabase Auth with Google). Every row belongs to one user and is
+-- readable/writable only by that user (Row Level Security).
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.saved_jobs (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  company_id    text references public.companies(id) on delete set null,
+  external_id   text not null,
+  company_name  text not null,
+  title         text not null,
+  location      text,
+  url           text not null,
+  created_at    timestamptz not null default now(),
+  unique (user_id, company_id, external_id)
+);
+
+create table if not exists public.saved_searches (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name          text not null,
+  query         text not null default '',
+  remote_only   boolean not null default false,
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists public.resumes (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  file_name     text not null,
+  storage_path  text not null unique,
+  size_bytes    integer not null,
+  content_type  text,
+  created_at    timestamptz not null default now()
+);
+
+alter table public.saved_jobs enable row level security;
+alter table public.saved_searches enable row level security;
+alter table public.resumes enable row level security;
+
+drop policy if exists "own saved jobs" on public.saved_jobs;
+create policy "own saved jobs" on public.saved_jobs for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "own saved searches" on public.saved_searches;
+create policy "own saved searches" on public.saved_searches for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "own resumes" on public.resumes;
+create policy "own resumes" on public.resumes for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id and storage_path like auth.uid()::text || '/%');
+
+-- Private bucket for resume files: PDF/Word, max 5 MB, one folder per user.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('resumes', 'resumes', false, 5242880, array[
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "resumes: read own" on storage.objects;
+create policy "resumes: read own" on storage.objects for select to authenticated
+  using (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "resumes: upload own" on storage.objects;
+create policy "resumes: upload own" on storage.objects for insert to authenticated
+  with check (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "resumes: delete own" on storage.objects;
+create policy "resumes: delete own" on storage.objects for delete to authenticated
+  using (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text);

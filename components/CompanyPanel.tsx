@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Company, Job } from "@/lib/types";
+import { useAccount } from "./account";
 import { useDiscovery } from "./useDiscovery";
 
 type State =
@@ -13,16 +14,22 @@ export default function CompanyPanel({
   company: initial,
   onBack,
   onUpdated,
+  initialFilter = "",
+  initialRemote = false,
 }: {
   company: Company;
   onBack: () => void;
   onUpdated: (c: Company) => void;
+  /** Pre-fill the role filter (e.g. from a job search). */
+  initialFilter?: string;
+  initialRemote?: boolean;
 }) {
+  const account = useAccount();
   const company = useDiscovery(initial, onUpdated)!;
   const searching = company.discovery_status === "pending";
   const [state, setState] = useState<State>({ status: "loading" });
-  const [filter, setFilter] = useState("");
-  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [filter, setFilter] = useState(initialFilter);
+  const [remoteOnly, setRemoteOnly] = useState(initialRemote);
 
   useEffect(() => {
     if (searching) return;
@@ -105,16 +112,30 @@ export default function CompanyPanel({
             </p>
           )}
           <ul className="jobs">
-            {jobs.map((j) => (
-              <li key={j.id}>
-                <a href={j.url} target="_blank" rel="noreferrer">
-                  <span className="title">{j.title}</span>
-                  <span className="meta">
-                    {[j.department, j.location, j.remote ? "Remote" : null].filter(Boolean).join(" · ")}
-                  </span>
-                </a>
-              </li>
-            ))}
+            {jobs.map((j) => {
+              const saved = account.isSaved(j);
+              return (
+                <li key={j.id} className="row">
+                  <a href={j.url} target="_blank" rel="noreferrer">
+                    <span className="title">{j.title}</span>
+                    <span className="meta">
+                      {[j.department, j.location, j.remote ? "Remote" : null].filter(Boolean).join(" · ")}
+                    </span>
+                  </a>
+                  {account.enabled && (
+                    <button
+                      className={`icon${saved ? " on" : ""}`}
+                      aria-pressed={saved}
+                      aria-label={saved ? "Remove from saved jobs" : "Save job"}
+                      title={account.user ? (saved ? "Saved" : "Save job") : "Sign in to save jobs"}
+                      onClick={() => account.toggleSaveJob(j, company.name)}
+                    >
+                      {saved ? "★" : "☆"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

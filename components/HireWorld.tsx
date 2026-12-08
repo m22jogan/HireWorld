@@ -3,6 +3,8 @@
 import { APIProvider } from "@vis.gl/react-google-maps";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Company } from "@/lib/types";
+import { AccountProvider, useAccount, type SavedSearch } from "./account";
+import AccountPanel from "./AccountPanel";
 import AddCompanyPanel, { type Draft } from "./AddCompanyPanel";
 import CompanyMap from "./CompanyMap";
 import CompanyPanel from "./CompanyPanel";
@@ -24,7 +26,9 @@ export default function HireWorld() {
   }
   return (
     <APIProvider apiKey={API_KEY} libraries={["places", "marker"]}>
-      <App />
+      <AccountProvider>
+        <App />
+      </AccountProvider>
     </APIProvider>
   );
 }
@@ -36,7 +40,36 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picking, setPicking] = useState(false);
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const [jobMatches, setJobMatches] = useState<Record<string, number>>({});
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const places = usePlaces();
+  const account = useAccount();
+
+  // Companies with stored openings matching the search text / remote switch.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2 && !remoteOnly) return setJobMatches({});
+    let cancelled = false;
+    const t = setTimeout(() => {
+      fetch(`/api/jobs/search?q=${encodeURIComponent(q)}&remote=${remoteOnly ? 1 : 0}`)
+        .then((r) => r.json())
+        .then((d) => !cancelled && setJobMatches(d && !d.error ? d : {}))
+        .catch(() => !cancelled && setJobMatches({}));
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query, remoteOnly]);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("auth_error")) {
+      setError("Google sign-in didn't complete. Please try again.");
+      window.history.replaceState(null, "", "/");
+    }
+  }, []);
 
   const load = useCallback(() => {
     fetch("/api/companies", { cache: "no-store" })
@@ -48,8 +81,27 @@ function App() {
 
   const select = (id: string | null) => {
     setDraft(null);
+    setShowAccount(false);
     setSelectedId(id);
   };
+
+  const runSearch = (s: SavedSearch) => {
+    select(null);
+    setQuery(s.query);
+    setRemoteOnly(s.remote_only);
+  };
+
+  async function saveSearch() {
+    try {
+      await account.saveSearch(query, remoteOnly);
+      if (account.user) {
+        setSavedNotice("Search saved");
+        setTimeout(() => setSavedNotice(null), 2000);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
 
   /** A Google Maps business was picked (search result or map icon). */
   const pickPlace = useCallback(
@@ -75,15 +127,22 @@ function App() {
     [companies, places.details]
   );
 
+  const filtering = query.trim().length > 0 || remoteOnly;
+  const nameMatch = useCallback(
+    (c: Company) => {
+      const q = query.trim().toLowerCase();
+      return Boolean(q) && [c.name, c.industry, c.address].some((f) => f?.toLowerCase().includes(q));
+    },
+    [query]
+  );
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return companies;
-    return companies.filter((c) =>
-      [c.name, c.industry, c.address].some((f) => f?.toLowerCase().includes(q))
-    );
-  }, [companies, query]);
+    if (!filtering) return companies;
+    // Remote-only shows companies with remote roles (matching the text, if any).
+    if (remoteOnly) return companies.filter((c) => jobMatches[c.id]);
+    return companies.filter((c) => nameMatch(c) || jobMatches[c.id]);
+  }, [companies, filtering, remoteOnly, nameMatch, jobMatches]);
 
-  const showList = !draft && !selectedId;
+  const showList = !draft && !selectedId && !showAccount;
   const { results: suggestions, loading: suggesting } = useSuggestions(showList ? query : "", places.suggest);
   const known = new Set(companies.map((c) => c.google_place_id).filter(Boolean));
   const newPlaces = suggestions.filter((s) => !known.has(s.placeId));
@@ -94,7 +153,22 @@ function App() {
     <div className="app">
       <aside className="sidebar">
         <header className="brand">
-          <h1>HireWorld</h1>
+          <div className="brand-row">
+            <h1>HireWorld</h1>
+            {account.enabled && account.ready && (
+              account.user ? (
+                <button className="account-btn" onClick={() => { select(null); setShowAccount(true); }}>
+                  {account.user.user_metadata?.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={account.user.user_metadata.avatar_url} alt="" referrerPolicy="no-referrer" />
+                  ) : null}
+                  My HireWorld
+                </button>
+              ) : (
+                <button className="account-btn" onClick={account.signIn}>Sign in with Google</button>
+              )
+            )}
+          </div>
           <p>Who&apos;s hiring around Akron, OH. Click a company to see open roles.</p>
           <p className="hint">Company missing? Search for it below, or click it on the map.</p>
         </header>
@@ -102,15 +176,28 @@ function App() {
         <input
           className="search"
           type="search"
-          placeholder="Search companies or businesses…"
+          placeholder="Search companies, roles or businesses…"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            if (draft || selectedId) select(null);
+            if (draft || selectedId || showAccount) select(null);
           }}
         />
+        <div className="search-tools">
+          <label>
+            <input type="checkbox" checked={remoteOnly} onChange={(e) => { setRemoteOnly(e.target.checked); if (!showList) select(null); }} />
+            Remote roles only
+          </label>
+          {filtering && account.enabled && showList && (
+            <button className="link" onClick={saveSearch} title={account.user ? "" : "Sign in to save searches"}>
+              {savedNotice ?? "☆ Save search"}
+            </button>
+          )}
+        </div>
 
-        {draft ? (
+        {showAccount && account.user ? (
+          <AccountPanel onBack={() => setShowAccount(false)} onRunSearch={runSearch} />
+        ) : draft ? (
           <AddCompanyPanel
             key={draft.place?.placeId ?? `${draft.lat},${draft.lng}`}
             draft={draft}
@@ -123,7 +210,10 @@ function App() {
           />
         ) : selected ? (
           <CompanyPanel
+            key={selected.id}
             company={selected}
+            initialFilter={jobMatches[selected.id] && !nameMatch(selected) ? query.trim() : ""}
+            initialRemote={remoteOnly}
             onBack={() => select(null)}
             onUpdated={(c) => {
               setCompanies((cs) => cs.map((x) => (x.id === c.id ? { ...x, ...c } : x)));
@@ -139,9 +229,13 @@ function App() {
                   <button onClick={() => select(c.id)}>
                     <span className="name">
                       {c.name}
-                      {typeof c.job_count === "number" && c.job_count > 0 && (
+                      {filtering && jobMatches[c.id] ? (
+                        <span className="badge" title="Matching roles">
+                          {jobMatches[c.id]} match{jobMatches[c.id] === 1 ? "" : "es"}
+                        </span>
+                      ) : typeof c.job_count === "number" && c.job_count > 0 ? (
                         <span className="badge">{c.job_count}</span>
-                      )}
+                      ) : null}
                     </span>
                     <span className="meta">
                       {[c.industry, c.address?.split(",").slice(-2).join(",").trim()]
@@ -151,8 +245,10 @@ function App() {
                   </button>
                 </li>
               ))}
-              {!error && query && visible.length === 0 && (
-                <li className="muted">No companies on HireWorld match “{query}”.</li>
+              {!error && filtering && visible.length === 0 && (
+                <li className="muted">
+                  No companies or roles on HireWorld match{query ? ` “${query}”` : ""}{remoteOnly ? " (remote)" : ""}.
+                </li>
               )}
             </ul>
 

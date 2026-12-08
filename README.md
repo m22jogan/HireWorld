@@ -56,6 +56,18 @@ npm run dev
 
 With no environment variables set, the app runs on the Akron sample companies in `lib/seed.ts` and loads jobs live.
 
+## Accounts (Sign in with Google)
+
+Signed-in users can star jobs, save searches (search text + "remote only") and upload resumes. Auth is
+Supabase Auth with the Google provider. `saved_jobs`, `saved_searches` and `resumes` rows are protected by
+Row Level Security (each user sees only their own). Resume files go in a private `resumes` storage bucket under
+a folder per user (PDF/Word, 5 MB max) and are opened with 60-second signed links.
+
+Setup: create a Google OAuth client (Web application) in the same Google Cloud project with redirect URI
+`https://<project-ref>.supabase.co/auth/v1/callback`; enable the Google provider in Supabase → Authentication
+with that client ID/secret; add `https://<your-site>/auth/callback` (and `http://localhost:3000/auth/callback`)
+to Supabase → Authentication → URL Configuration → Redirect URLs.
+
 ## Google Maps setup
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable billing.
