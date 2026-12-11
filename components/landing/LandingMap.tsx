@@ -49,5 +49,16 @@ function toHubs(companies: Company[]): Hub[] {
 
 export default function LandingMap({ companies }: { companies: Company[] }) {
   const hubs = toHubs(companies);
-  return <LandingMapView width={W} height={H} land={LAND} borders={BORDERS} hubs={hubs} />;
+  return (
+    <LandingMapView width={W} height={H} hubs={hubs}>
+      <defs>
+        <linearGradient id="lmap-land" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--map-land-top)" />
+          <stop offset="100%" stopColor="var(--map-land-bottom)" />
+        </linearGradient>
+      </defs>
+      <path d={LAND} className="lmap-land" />
+      <path d={BORDERS} className="lmap-borders" />
+    </LandingMapView>
+  );
 }

@@ -21,11 +21,12 @@ function Pin({ label, variant }: { label: string; variant?: "selected" | "draft"
   );
 }
 
-function FitToCompanies({ companies }: { companies: Placed[] }) {
+function FitToCompanies({ companies, hold }: { companies: Placed[]; hold: boolean }) {
   const map = useMap();
   const key = companies.map((c) => c.id).join(",");
   useEffect(() => {
-    if (!map || companies.length === 0) return;
+    // With a company selected (e.g. arriving from /map?company=), stay on it.
+    if (!map || companies.length === 0 || hold) return;
     if (companies.length === 1) {
       map.panTo(companies[0]);
       return;
@@ -40,11 +41,15 @@ function FitToCompanies({ companies }: { companies: Placed[] }) {
 
 function PanTo({ target }: { target: LatLng | null }) {
   const map = useMap();
+  // Depend on the coordinates, not the object, so re-renders don't snap the
+  // map back after the visitor pans away.
+  const lat = target?.lat;
+  const lng = target?.lng;
   useEffect(() => {
-    if (!map || !target) return;
-    map.panTo(target);
-    if ((map.getZoom() ?? 0) < 15) map.setZoom(15);
-  }, [map, target]);
+    if (!map || lat == null || lng == null) return;
+    map.panTo({ lat, lng });
+    if ((map.getZoom() ?? 0) < 13) map.setZoom(13);
+  }, [map, lat, lng]);
   return null;
 }
 
@@ -94,7 +99,7 @@ export default function CompanyMap({
       onClick={handleClick}
       style={{ width: "100%", height: "100%" }}
     >
-      <FitToCompanies companies={companies} />
+      <FitToCompanies companies={companies} hold={selected != null} />
       <PanTo target={draft ?? (selected ? { lat: selected.lat, lng: selected.lng } : null)} />
 
       {companies.map((c) => (

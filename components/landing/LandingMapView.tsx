@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 export type Hub = {
   x: number;
@@ -12,97 +12,186 @@ export type Hub = {
 };
 
 const fmt = (n: number) => n.toLocaleString("en-US");
+const hubName = (h: Hub) => (h.companies.length > 1 ? h.city : h.companies[0].name);
+const hubSummary = (h: Hub) =>
+  `${hubName(h)}: ${fmt(h.jobs)} open roles${h.companies.length > 1 ? ` at ${h.companies.length} employers` : ""}`;
+
+// Room around the 975×610 frame so labels near the edges (San Francisco,
+// Boston) aren't clipped.
+const PAD_X = 40;
+const PAD_Y = 12;
 
 export default function LandingMapView({
   width,
   height,
-  land,
-  borders,
   hubs,
+  children,
 }: {
   width: number;
   height: number;
-  land: string;
-  borders: string;
   hubs: Hub[];
+  /** The static land and border paths, rendered on the server. */
+  children: React.ReactNode;
 }) {
   const [active, setActive] = useState<number | null>(null);
+  const hubRefs = useRef<(SVGGElement | null)[]>([]);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const focusCard = useRef(false);
+
   const max = Math.max(1, ...hubs.map((h) => h.jobs));
   const radius = (jobs: number) => 4 + 14 * Math.sqrt(jobs / max);
-  // Name the busiest hubs on the map itself; the rest show on hover.
-  const labelled = new Set(
-    [...hubs.keys()].sort((a, b) => hubs[b].jobs - hubs[a].jobs).slice(0, 7)
-  );
+  const ranked = [...hubs.keys()].sort((a, b) => hubs[b].jobs - hubs[a].jobs);
+  // Name the busiest hubs on the map itself; the rest show on hover or focus.
+  const labelled = new Set(ranked.slice(0, 7));
   const hub = active != null ? hubs[active] : null;
 
-  return (
-    <div className="lmap" onMouseLeave={() => setActive(null)}>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Map of employers hiring across the United States">
-        <defs>
-          <radialGradient id="lmap-glow">
-            <stop offset="0%" stopColor="#7fb0ff" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#7fb0ff" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="lmap-land" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1b2a4a" />
-            <stop offset="100%" stopColor="#142038" />
-          </linearGradient>
-        </defs>
-        <path d={land} className="lmap-land" />
-        <path d={borders} className="lmap-borders" />
+  // Opened from the keyboard: move focus into the card's company links.
+  useEffect(() => {
+    if (active != null && focusCard.current) {
+      focusCard.current = false;
+      cardRef.current?.querySelector("a")?.focus();
+    }
+  }, [active]);
 
-        {hubs.map((h, i) => {
-          const r = radius(h.jobs);
+  const close = (returnFocus: boolean) => {
+    const i = active;
+    setActive(null);
+    if (returnFocus && i != null) hubRefs.current[i]?.focus();
+  };
+
+  const onHubKey = (i: number) => (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      focusCard.current = true;
+      setActive(i);
+    } else if (e.key === "Escape") {
+      setActive(null);
+    }
+  };
+
+  const vbW = width + PAD_X * 2;
+  const vbH = height + PAD_Y * 2;
+  // Card position as a share of the map, read by CSS (phones ignore it and
+  // show the card as a sheet along the bottom of the map instead).
+  const cardStyle = hub
+    ? ({
+        "--card-x": `${((hub.x + PAD_X) / vbW) * 100}%`,
+        "--card-y": `${((hub.y + PAD_Y) / vbH) * 100}%`,
+        "--card-tx": hub.x > width * 0.62 ? "-100%" : "0%",
+        "--card-ty": hub.y > height * 0.55 ? "-100%" : "0%",
+      } as CSSProperties)
+    : undefined;
+
+  return (
+    <>
+      <div
+        className="lmap"
+        onMouseLeave={() => {
+          if (!cardRef.current?.contains(document.activeElement)) setActive(null);
+        }}
+      >
+        <svg viewBox={`${-PAD_X} ${-PAD_Y} ${vbW} ${vbH}`} role="group" aria-label="Map of employers hiring across the United States">
+          <defs>
+            <radialGradient id="lmap-glow">
+              <stop offset="0%" stopColor="var(--map-glow)" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="var(--map-glow)" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {children}
+
+          {hubs.map((h, i) => {
+            const r = radius(h.jobs);
+            return (
+              <g
+                key={i}
+                ref={(el) => {
+                  hubRefs.current[i] = el;
+                }}
+                className={`lmap-hub${active === i ? " is-active" : ""}`}
+                transform={`translate(${h.x} ${h.y})`}
+                style={{ animationDelay: `${(i % 9) * 0.35}s` }}
+                role="button"
+                tabIndex={0}
+                aria-label={hubSummary(h)}
+                aria-expanded={active === i}
+                aria-controls="lmap-card"
+                onMouseEnter={() => setActive(i)}
+                onClick={() => setActive(active === i ? null : i)}
+                onKeyDown={onHubKey(i)}
+              >
+                <circle r={r * 3} fill="url(#lmap-glow)" className="lmap-halo" />
+                <circle r={r} className="lmap-pulse" />
+                <circle r={r + 5} className="lmap-focus" />
+                <circle r={r} className="lmap-dot" />
+                {/* Larger invisible target so small dots are easy to hover/tap. */}
+                <circle r={Math.max(r + 8, 18)} className="lmap-hit" />
+                {labelled.has(i) && (
+                  <text y={-r - 8} className="lmap-label" aria-hidden>
+                    {hubName(h)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+
+        {hub && (
+          <div
+            id="lmap-card"
+            ref={cardRef}
+            className="lmap-card"
+            style={cardStyle}
+            role="dialog"
+            aria-label={hubName(hub)}
+            onKeyDown={(e) => e.key === "Escape" && close(true)}
+          >
+            <div className="lmap-card-head">
+              <strong>{hubName(hub)}</strong>
+              <span>{fmt(hub.jobs)} open roles</span>
+              <button type="button" className="lmap-card-close" aria-label="Close" onClick={() => close(true)}>
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+                  <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+            <ul>
+              {hub.companies.slice(0, 8).map((c) => (
+                <li key={c.id}>
+                  <Link href={`/map?company=${encodeURIComponent(c.id)}`}>
+                    <span>{c.name}</span>
+                    <em>{fmt(c.jobs)}</em>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {hub.companies.length > 8 && (
+              <p>
+                <Link href="/map">+ {hub.companies.length - 8} more on the map</Link>
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Phones: the map is too small to tap precisely, so list the cities too. */}
+      <ol className="lmap-cities" aria-label="Top hiring cities">
+        {ranked.slice(0, 6).map((i) => {
+          const h = hubs[i];
           return (
-            <g
-              key={i}
-              className={`lmap-hub${active === i ? " is-active" : ""}`}
-              transform={`translate(${h.x} ${h.y})`}
-              style={{ animationDelay: `${(i % 9) * 0.35}s` }}
-              onMouseEnter={() => setActive(i)}
-              onClick={() => setActive(active === i ? null : i)}
-            >
-              <circle r={r * 3} fill="url(#lmap-glow)" className="lmap-halo" />
-              <circle r={r} className="lmap-pulse" />
-              <circle r={r} className="lmap-dot" />
-              {/* Larger invisible target so small dots are easy to hover/tap. */}
-              <circle r={Math.max(r + 6, 14)} fill="transparent" />
-              {labelled.has(i) && (
-                <text y={-r - 8} className="lmap-label">
-                  {h.companies.length > 1 ? h.city : h.companies[0].name}
-                </text>
-              )}
-            </g>
+            <li key={i}>
+              <button
+                type="button"
+                aria-expanded={active === i}
+                aria-controls="lmap-card"
+                onClick={() => setActive(active === i ? null : i)}
+              >
+                <span>{hubName(h)}</span>
+                <em>{fmt(h.jobs)} roles</em>
+              </button>
+            </li>
           );
         })}
-      </svg>
-
-      {hub && (
-        <div
-          className="lmap-card"
-          style={{
-            left: `${(hub.x / width) * 100}%`,
-            top: `${(hub.y / height) * 100}%`,
-            transform: `translate(${hub.x > width * 0.66 ? "-100%" : "0"}, ${hub.y > height * 0.55 ? "-100%" : "0"})`,
-          }}
-        >
-          <div className="lmap-card-head">
-            <strong>{hub.companies.length > 1 ? hub.city : hub.companies[0].name}</strong>
-            <span>{fmt(hub.jobs)} open roles</span>
-          </div>
-          <ul>
-            {hub.companies.slice(0, 8).map((c) => (
-              <li key={c.id}>
-                <Link href={`/map?company=${encodeURIComponent(c.id)}`}>
-                  <span>{c.name}</span>
-                  <em>{fmt(c.jobs)}</em>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {hub.companies.length > 8 && <p><Link href="/map">+ {hub.companies.length - 8} more on the map</Link></p>}
-        </div>
-      )}
-    </div>
+      </ol>
+    </>
   );
 }

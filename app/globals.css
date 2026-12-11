@@ -5,6 +5,11 @@
   --line: #e5e7eb;
   --accent: #2f6fed;
   --accent-soft: #eaf1ff;
+  /* Accent for text on tinted or off-white backgrounds (5.9:1 on --accent-soft). */
+  --accent-ink: #1d4fc4;
+  --map-glow: #7fb0ff;
+  --map-land-top: #1b2a4a;
+  --map-land-bottom: #142038;
   --danger: #b42318;
 }
 * { box-sizing: border-box; }
@@ -42,7 +47,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .name, .title { font-weight: 600; font-size: 15px; }
 .badge {
   margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
-  background: var(--accent-soft); color: var(--accent);
+  background: var(--accent-soft); color: var(--accent-ink);
 }
 .meta { color: var(--muted); font-size: 13px; }
 .muted { color: var(--muted); font-size: 14px; padding: 0 12px; }
@@ -57,6 +62,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 .job-filters { display: flex; gap: 10px; align-items: center; margin: 14px 0 6px; }
 .job-filters label { display: flex; gap: 4px; font-size: 14px; white-space: nowrap; }
 .count { font-size: 13px; color: var(--muted); margin: 8px 0; }
+.scope { display: flex; gap: 4px; padding: 3px; margin: 4px 0 2px; border-radius: 10px; background: #f3f4f6; }
+.scope button {
+  flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 36px;
+  padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.scope button[aria-pressed="true"] { background: #fff; color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+.scope button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scope span { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .pin {
   width: 32px; height: 32px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
@@ -131,7 +145,7 @@ ul { list-style: none; margin: 0; padding: 0; }
   border: 0; background: none; padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 600;
   color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
-.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tabs button.active { color: var(--accent-ink); border-bottom-color: var(--accent); }
 .file {
   display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 0; border-radius: 8px;
   background: none; font: inherit; text-align: left; cursor: pointer;
@@ -162,7 +176,7 @@ ul { list-style: none; margin: 0; padding: 0; }
   width: 100%; max-width: 1040px; margin: 0 auto; padding: 20px 24px;
 }
 .landing-logo { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-.landing-nav-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 15px; }
+.landing-nav-link { color: var(--accent-ink); font-weight: 600; text-decoration: none; font-size: 15px; }
 .landing-hero { max-width: 760px; margin: 0 auto; padding: 64px 24px 36px; text-align: center; }
 .landing-hero h1 { margin: 0; font-size: clamp(34px, 6vw, 56px); line-height: 1.05; letter-spacing: -0.03em; }
 .landing-lede { margin: 18px auto 0; max-width: 580px; color: var(--muted); font-size: 18px; line-height: 1.5; }
@@ -177,7 +191,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .btn-secondary, .btn-ghost {
   display: inline-block; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none;
 }
-.btn-secondary { background: var(--accent-soft); color: var(--accent); }
+.btn-secondary { background: var(--accent-soft); color: var(--accent-ink); }
 .btn-secondary:hover { filter: brightness(0.97); }
 .btn-ghost { color: var(--fg); border: 1px solid var(--line); background: #fff; }
 .btn-ghost:hover { background: #f9fafb; }
@@ -218,13 +232,16 @@ ul { list-style: none; margin: 0; padding: 0; }
   box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.6); animation: live 2s infinite;
 }
 @keyframes live { 70% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); } 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); } }
-.landing-map-hint { margin: 4px 0 0; text-align: center; color: #6f80a3; font-size: 13px; }
+.landing-map-hint { margin: 4px 0 0; text-align: center; color: #9eb0d4; font-size: 13px; }
 
 .lmap { position: relative; }
 .lmap svg { display: block; width: 100%; height: auto; overflow: visible; }
 .lmap-land { fill: url(#lmap-land); stroke: #2c4170; stroke-width: 1; }
 .lmap-borders { fill: none; stroke: #263a63; stroke-width: 0.6; stroke-linejoin: round; }
-.lmap-hub { cursor: pointer; }
+.lmap-hub { cursor: pointer; outline: none; }
+.lmap-hit { fill: transparent; }
+.lmap-focus { fill: none; stroke: #fff; stroke-width: 2; opacity: 0; }
+.lmap-hub:focus-visible .lmap-focus { opacity: 1; }
 .lmap-dot { fill: #5b9bff; stroke: #d8e6ff; stroke-width: 1.5; transition: fill 0.15s; }
 .lmap-hub.is-active .lmap-dot, .lmap-hub:hover .lmap-dot { fill: #8cbcff; }
 .lmap-halo { pointer-events: none; }
@@ -240,20 +257,33 @@ ul { list-style: none; margin: 0; padding: 0; }
 }
 .lmap-card {
   position: absolute; z-index: 3; width: 250px; margin: 10px; padding: 12px 12px 8px; border-radius: 12px;
+  left: var(--card-x); top: var(--card-y); transform: translate(var(--card-tx), var(--card-ty));
   background: rgba(255, 255, 255, 0.97); color: var(--fg); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.45);
   font-size: 14px; animation: lmap-card 0.14s ease-out;
 }
 @keyframes lmap-card { from { opacity: 0; } }
-.lmap-card-head { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 8px; border-bottom: 1px solid var(--line); }
+.lmap-card-head { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 32px 8px 4px; border-bottom: 1px solid var(--line); }
+.lmap-card-close {
+  position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 32px; height: 32px;
+  border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
+}
+.lmap-card-close:hover { background: var(--accent-soft); color: var(--fg); }
+.lmap-card a:focus-visible, .lmap-card-close:focus-visible, .lmap-cities button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
 .lmap-card-head span { color: var(--muted); font-size: 13px; }
 .lmap-card ul { list-style: none; margin: 6px 0 0; padding: 0; }
 .lmap-card li a {
-  display: flex; justify-content: space-between; gap: 10px; padding: 6px 4px; border-radius: 6px;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 32px; padding: 6px 4px; border-radius: 6px;
   color: inherit; text-decoration: none;
 }
 .lmap-card li a:hover { background: var(--accent-soft); }
-.lmap-card li em { font-style: normal; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
-.lmap-card p { margin: 4px 4px 2px; color: var(--muted); font-size: 12px; }
+.lmap-card li em { font-style: normal; color: var(--accent-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lmap-card p { margin: 4px 4px 2px; font-size: 13px; }
+.lmap-card p a { color: var(--accent-ink); }
+
+/* City list: phones only (the map is too small to tap precisely there). */
+.lmap-cities { display: none; }
 
 .landing-featured { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
 .featured-chip {
@@ -268,7 +298,23 @@ ul { list-style: none; margin: 0; padding: 0; }
   .landing-map { padding: 0 12px; }
   .landing-map-card { padding: 64px 8px 12px; border-radius: 16px; }
   .landing-map-overlay { top: 16px; bottom: auto; left: 16px; right: auto; text-align: left; align-items: flex-start; }
-  .lmap-label { font-size: 18px; }
+  /* Labels would be ~7px at this scale; the city list below names them instead. */
+  .lmap-label { display: none; }
+  /* The card sits under the map instead of over it. */
+  .lmap-card { position: relative; left: auto; top: auto; width: auto; margin: 12px 0 0; transform: none; }
+  .lmap-card li a { min-height: 44px; }
+  .lmap-card-close { width: 44px; height: 44px; top: -10px; right: -8px; }
+  .landing-map-hint { display: none; }
+  .lmap-cities {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none;
+  }
+  .lmap-cities button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 52px;
+    padding: 8px 12px; border: 1px solid #263a63; border-radius: 10px; background: rgba(255, 255, 255, 0.04);
+    color: #e6eeff; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
+  }
+  .lmap-cities button[aria-expanded="true"] { border-color: var(--map-glow); background: rgba(127, 176, 255, 0.14); }
+  .lmap-cities em { font-style: normal; font-weight: 400; font-size: 13px; color: #a9bbdd; font-variant-numeric: tabular-nums; }
 }
 @media (max-width: 560px) {
   .landing-search { flex-direction: column; }

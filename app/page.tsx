@@ -77,7 +77,7 @@ export default async function Landing({
             )}
           </div>
           <LandingMap companies={hiring} />
-          <p className="landing-map-hint">Hover a city to see who&apos;s hiring · refreshed daily</p>
+          <p className="landing-map-hint">Select a city to see who&apos;s hiring · refreshed daily</p>
         </div>
         {featured.length > 0 && (
           <div className="landing-featured">

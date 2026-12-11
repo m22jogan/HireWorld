@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { areaOf } from "@/lib/nearby";
 import type { Company, Job } from "@/lib/types";
 import { useAccount } from "./account";
 import { useDiscovery } from "./useDiscovery";
@@ -30,6 +31,10 @@ export default function CompanyPanel({
   const [state, setState] = useState<State>({ status: "loading" });
   const [filter, setFilter] = useState(initialFilter);
   const [remoteOnly, setRemoteOnly] = useState(initialRemote);
+  // Big employers are pinned at their HQ but hire everywhere: default to the
+  // roles in the pin's state, with all locations one click away.
+  const [scope, setScope] = useState<"near" | "all">("near");
+  const area = useMemo(() => areaOf(company.address), [company.address]);
 
   useEffect(() => {
     if (searching) return;
@@ -48,15 +53,25 @@ export default function CompanyPanel({
     };
   }, [company.id, company.ats_provider, searching]);
 
+  const nearCount = useMemo(
+    () => (state.status === "ready" && area ? state.jobs.filter((j) => area.test(j.location)).length : 0),
+    [state, area]
+  );
+  const total = state.status === "ready" ? state.jobs.length : 0;
+  // Only worth offering when some, but not all, roles are near the pin.
+  const scoped = area != null && nearCount > 0 && nearCount < total;
+  const nearOnly = scoped && scope === "near";
+
   const jobs = useMemo(() => {
     if (state.status !== "ready") return [];
     const q = filter.trim().toLowerCase();
     return state.jobs.filter(
       (j) =>
+        (!nearOnly || area!.test(j.location)) &&
         (!remoteOnly || j.remote) &&
         (!q || [j.title, j.department, j.location].some((f) => f?.toLowerCase().includes(q)))
     );
-  }, [state, filter, remoteOnly]);
+  }, [state, filter, remoteOnly, nearOnly, area]);
 
   return (
     <section className="panel">
@@ -84,6 +99,17 @@ export default function CompanyPanel({
         </label>
       </div>
 
+      {!searching && state.status === "ready" && scoped && (
+        <div className="scope" role="group" aria-label="Job locations">
+          <button type="button" aria-pressed={scope === "near"} onClick={() => setScope("near")}>
+            In {area!.name} <span>{nearCount.toLocaleString("en-US")}</span>
+          </button>
+          <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>
+            All locations <span>{total.toLocaleString("en-US")}</span>
+          </button>
+        </div>
+      )}
+
       {!searching && state.status === "loading" && <p className="muted">Loading open positions…</p>}
       {state.status === "error" && (
         <p className="muted">
@@ -106,7 +132,8 @@ export default function CompanyPanel({
       {!searching && state.status === "ready" && company.ats_provider !== "manual" && (
         <>
           <p className="count">
-            {jobs.length} of {state.jobs.length} open position{state.jobs.length === 1 ? "" : "s"}
+            {jobs.length} of {nearOnly ? nearCount : state.jobs.length} open position{(nearOnly ? nearCount : state.jobs.length) === 1 ? "" : "s"}
+            {nearOnly ? ` in ${area!.name}` : ""}
             {company.ats_label ? ` · via ${company.ats_label}` : ""}
             {state.source === "live" ? " · fetched live" : " · from daily sync"}
           </p>
