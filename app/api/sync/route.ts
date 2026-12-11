@@ -19,6 +19,7 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const started = Date.now();
   const db = adminClient();
   if (!db) {
     return NextResponse.json({ error: "Supabase service role key is not configured" }, { status: 500 });
@@ -60,14 +61,34 @@ export async function GET(req: Request) {
     results.get(c.id)!.note = `Location refreshed (${update.coords_source ?? "removed"})`;
   }
 
-  // Workday rate-limits by caller across all its customers, so those boards
-  // go one at a time (alongside everything else, which runs in parallel).
-  const isWorkday = (c: Company) => c.ats_provider === "workday";
+  // Workday rate-limits each data center (wd1, wd5, ...) per caller, so boards
+  // on the same data center go one at a time, while the data centers and all
+  // other providers run in parallel. Workday reads are slow (~2s a page), so
+  // stop starting new ones near the time limit; boards that missed today's run
+  // (or failed last time) go first tomorrow, and keep yesterday's jobs meanwhile.
+  const deadline = started + 200_000;
+  const shard = (c: Company) => (c.ats_provider === "workday" ? c.ats_slug?.match(/\.(wd\d+)\//)?.[1] ?? "wd" : null);
+  const shards = new Map<string, Company[]>();
+  for (const c of companies) {
+    const k = shard(c);
+    if (k) shards.set(k, [...(shards.get(k) ?? []), c]);
+  }
+  const behind = (c: Company) => (c.discovery_status === "connected" && !c.discovery_note ? 1 : 0);
   await Promise.all([
-    (async () => {
-      for (const c of companies.filter(isWorkday)) await syncCompany(db, c, results.get(c.id)!);
-    })(),
-    ...companies.filter((c) => !isWorkday(c)).map((c) => syncCompany(db, c, results.get(c.id)!)),
+    ...[...shards.values()].map(async (group) => {
+      group.sort(() => Math.random() - 0.5).sort((a, b) => behind(a) - behind(b));
+      for (const c of group) {
+        if (Date.now() > deadline) {
+          results.get(c.id)!.note = "Skipped this run (Workday time budget); goes first next time.";
+          await db.from("companies").update({ discovery_note: "Waiting for the next daily sync." }).eq("id", c.id);
+          continue;
+        }
+        const r = await syncCompany(db, c, results.get(c.id)!);
+        // Still rate-limited after retries: let this data center cool down.
+        if (r.error?.includes("429")) await new Promise((res) => setTimeout(res, 30_000));
+      }
+    }),
+    ...companies.filter((c) => !shard(c)).map((c) => syncCompany(db, c, results.get(c.id)!)),
   ]);
 
   // Shows up in Vercel -> Logs so you can see what each company did.

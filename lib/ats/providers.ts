@@ -68,7 +68,7 @@ const workday: Connector = {
     const host = `${tenant}.${wd}.myworkdayjobs.com`;
     type R = { total?: number; jobPostings?: { title: string; externalPath: string; locationsText?: string; postedOn?: string; bulletFields?: string[] }[] };
     // Workday serves 20 per request and rate-limits, so cap how many we read.
-    const cap = locationFilter ? 1000 : 500;
+    const cap = locationFilter ? 1000 : 200;
     const run = (searchText: string) => {
       let total = Infinity;
       return paginate(async (p) => {
