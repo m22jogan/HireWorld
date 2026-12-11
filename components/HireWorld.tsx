@@ -64,11 +64,16 @@ function App() {
     };
   }, [query, remoteOnly]);
 
+  // Arrivals from the landing page: /map?q=nurse, /map?near=1. Also sign-in errors.
+  const [autoLocate, setAutoLocate] = useState(false);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("auth_error")) {
-      setError("Google sign-in didn't complete. Please try again.");
-      window.history.replaceState(null, "", "/");
-    }
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("auth_error")) setError("Google sign-in didn't complete. Please try again.");
+    const q = params.get("q")?.trim();
+    if (q) setQuery(q.slice(0, 100));
+    if (params.get("remote") === "1") setRemoteOnly(true);
+    if (params.get("near") === "1") setAutoLocate(true);
+    if (params.size) window.history.replaceState(null, "", "/map");
   }, []);
 
   const load = useCallback(() => {
@@ -154,7 +159,7 @@ function App() {
       <aside className="sidebar">
         <header className="brand">
           <div className="brand-row">
-            <h1>HireWorld</h1>
+            <h1><a href="/" className="home-link">HireWorld</a></h1>
             {account.enabled && account.ready && (
               account.user ? (
                 <button className="account-btn" onClick={() => { select(null); setShowAccount(true); }}>
@@ -169,7 +174,7 @@ function App() {
               )
             )}
           </div>
-          <p>Who&apos;s hiring around Akron, OH. Click a company to see open roles.</p>
+          <p>Who&apos;s hiring near you. Click a company to see open roles.</p>
           <p className="hint">Company missing? Search for it below, or click it on the map.</p>
         </header>
 
@@ -288,6 +293,7 @@ function App() {
             setDraft(pos);
           }}
           onPlaceClick={pickPlace}
+          autoLocate={autoLocate}
         />
       </main>
     </div>

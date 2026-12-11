@@ -15,7 +15,7 @@ export async function GET(req: Request) {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!code || !url || !key) return NextResponse.redirect(`${origin}/?auth_error=1`);
+  if (!code || !url || !key) return NextResponse.redirect(`${origin}/map?auth_error=1`);
 
   const cookieStore = await cookies();
   const supabase = createServerClient(url, key, {
@@ -25,5 +25,5 @@ export async function GET(req: Request) {
     },
   });
   const { error } = await supabase.auth.exchangeCodeForSession(code);
-  return NextResponse.redirect(`${origin}${error ? "/?auth_error=1" : dest}`);
+  return NextResponse.redirect(`${origin}${error ? "/map?auth_error=1" : dest}`);
 }

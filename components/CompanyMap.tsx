@@ -1,13 +1,14 @@
 "use client";
 
 import { AdvancedMarker, Map, useMap, type MapMouseEvent } from "@vis.gl/react-google-maps";
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Company } from "@/lib/types";
 
 type Placed = Company & { lat: number; lng: number };
 export type LatLng = { lat: number; lng: number };
 
-const AKRON = { lat: 41.0814, lng: -81.519 };
+// Before companies load (or with none), show the continental US.
+const US_CENTER = { lat: 39.5, lng: -98.35 };
 // A Map ID is needed for custom (Advanced) markers. DEMO_MAP_ID works for
 // development; create your own in Google Cloud for production styling.
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
@@ -54,6 +55,7 @@ export default function CompanyMap({
   draft,
   onMapClick,
   onPlaceClick,
+  autoLocate,
 }: {
   companies: Company[];
   selectedId: string | null;
@@ -63,6 +65,8 @@ export default function CompanyMap({
   onMapClick: (pos: LatLng) => void;
   /** Click on one of Google's business icons. */
   onPlaceClick: (placeId: string) => void;
+  /** Centre on the visitor's location once the map is ready (from the landing page's "near me"). */
+  autoLocate?: boolean;
 }) {
   const companies = all.filter((c): c is Placed => c.lat != null && c.lng != null);
   const selected = companies.find((c) => c.id === selectedId) ?? null;
@@ -77,10 +81,11 @@ export default function CompanyMap({
   }
 
   return (
+    <>
     <Map
       mapId={MAP_ID}
-      defaultCenter={AKRON}
-      defaultZoom={12}
+      defaultCenter={US_CENTER}
+      defaultZoom={4}
       gestureHandling="greedy"
       mapTypeControl={false}
       streetViewControl={false}
@@ -113,5 +118,39 @@ export default function CompanyMap({
         </AdvancedMarker>
       )}
     </Map>
+    <NearMe auto={autoLocate} />
+    </>
+  );
+}
+
+/** "Near me" button: centres the map on the visitor's location (asks the browser first). */
+function NearMe({ auto }: { auto?: boolean }) {
+  const map = useMap();
+  const [state, setState] = useState<"idle" | "locating" | "denied">("idle");
+  const locate = useCallback(() => {
+    if (!map || !navigator.geolocation) return setState("denied");
+    setState("locating");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        map.panTo({ lat: coords.latitude, lng: coords.longitude });
+        map.setZoom(11);
+        setState("idle");
+      },
+      () => setState("denied"),
+      { timeout: 10_000, maximumAge: 600_000 }
+    );
+  }, [map]);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (auto && map && !asked.current) {
+      asked.current = true;
+      // Let the initial fit-to-companies run first, then move to the visitor.
+      setTimeout(locate, 600);
+    }
+  }, [auto, map, locate]);
+  return (
+    <button className="near-me" onClick={locate} disabled={state === "locating"} title="Show companies near my location">
+      {state === "locating" ? "Locating…" : state === "denied" ? "Location unavailable" : "◎ Near me"}
+    </button>
   );
 }

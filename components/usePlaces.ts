@@ -1,6 +1,6 @@
 "use client";
 
-import { useMapsLibrary } from "@vis.gl/react-google-maps";
+import { useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** A business picked from Google Maps, ready to pre-fill the add form. */
@@ -20,7 +20,6 @@ export interface Suggestion {
   secondary: string;
 }
 
-const AKRON_BIAS = { center: { lat: 41.0814, lng: -81.519 }, radius: 50_000 };
 
 // websiteURI is a higher-priced Place Details field, but it's what lets us
 // find the company's careers page, and details are only fetched on a pick.
@@ -29,6 +28,8 @@ const FIELDS = ["id", "displayName", "formattedAddress", "location", "websiteURI
 /** Google Places (New) autocomplete + details, billed per search session. */
 export function usePlaces() {
   const places = useMapsLibrary("places");
+  // Favour businesses in the area the visitor is looking at, wherever that is.
+  const map = useMap();
   const token = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
 
   const suggest = useCallback(
@@ -38,7 +39,7 @@ export function usePlaces() {
       const { suggestions } = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
         input,
         sessionToken: token.current,
-        locationBias: AKRON_BIAS,
+        locationBias: map?.getBounds() ?? undefined,
         includedRegionCodes: ["us"],
       });
       return suggestions.flatMap((s) =>
@@ -51,7 +52,7 @@ export function usePlaces() {
           : []
       );
     },
-    [places]
+    [places, map]
   );
 
   const details = useCallback(
