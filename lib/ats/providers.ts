@@ -5,7 +5,7 @@
 // `limited: true` marks vendors whose listings are usually rendered by
 // JavaScript, so reading them may find nothing; the company still gets a
 // careers link.
-import { scrapeListing } from "./generic";
+import { jobsFromJsonLd, scrapeListing } from "./generic";
 import {
   getJson, getText, joinLoc, paginate, postJson, REMOTE_RE, toIso,
   type FetchContext, type FetchedJob,
@@ -873,13 +873,94 @@ const fountain: Connector = {
 };
 
 // ---------------------------------------------------------------------------
-// Paradox (conversational hiring): <co>.paradox.ai / jobs.<co>... with Olivia
+// Paradox (conversational hiring). Two shapes:
+//  - Career sites Paradox hosts on the company's own domain (assets from
+//    cdn.sites.paradox.ai), slug "site:<host>". Their job list is rendered by
+//    JavaScript and the JSON API refuses non-browsers, but every job is in the
+//    sitemap and each job page carries schema.org JobPosting data.
+//  - <co>.paradox.ai boards, slug "<co>".
 // ---------------------------------------------------------------------------
+const PARADOX_NOT_A_COMPANY = /^(www|app|api|help|olivia|cdn|static|sites|assets|images|media)$/;
+const PARADOX_DETAIL_LIMIT = 100; // job pages read per sync; beyond this, titles come from the URL
+
+async function paradoxSitemapJobUrls(host: string): Promise<string[]> {
+  const seen = new Set<string>();
+  const jobs = new Set<string>();
+  const queue = [`https://${host}/sitemap.xml`];
+  while (queue.length && seen.size < 20) {
+    const url = queue.shift()!;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const { text } = await getText(url);
+    for (const [, loc] of text.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) {
+      let u: URL;
+      try {
+        u = new URL(loc);
+      } catch {
+        continue;
+      }
+      if (u.hostname !== host) continue;
+      if (/\/job\/[A-Za-z0-9_-]+\/?$/.test(u.pathname)) jobs.add(u.toString());
+      else if (/\.xml$/i.test(u.pathname) && !/content/i.test(u.pathname)) queue.push(u.toString());
+    }
+  }
+  return [...jobs];
+}
+
+const titleFromJobUrl = (url: string) =>
+  decodeURIComponent(new URL(url).pathname.split("/job/")[0].split("/").pop() ?? "")
+    .replace(/-+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+
+async function paradoxSiteJobs(host: string): Promise<FetchedJob[]> {
+  const urls = await paradoxSitemapJobUrls(host);
+  const idOf = (url: string) => url.match(/\/job\/([A-Za-z0-9_-]+)/)?.[1] ?? url;
+  const detailed = new Map<string, FetchedJob>();
+  const toRead = urls.slice(0, PARADOX_DETAIL_LIMIT);
+  for (let i = 0; i < toRead.length; i += 5) {
+    await Promise.all(
+      toRead.slice(i, i + 5).map(async (url) => {
+        try {
+          const { text } = await getText(url);
+          const job = jobsFromJsonLd(text, url)[0];
+          if (job) detailed.set(url, { ...job, external_id: idOf(url), url });
+        } catch {
+          // fall back to the title in the URL below
+        }
+      })
+    );
+  }
+  return urls.map(
+    (url) =>
+      detailed.get(url) ?? {
+        external_id: idOf(url),
+        title: titleFromJobUrl(url),
+        department: null,
+        location: null,
+        remote: false,
+        url,
+        posted_at: null,
+      }
+  );
+}
+
 const paradox: Connector = {
   id: "paradox",
   label: "Paradox",
-  detect: match(/([a-z0-9-]+)\.(?:paradox\.ai|olivia\.paradox\.ai)/, (m) => (/^(www|app|api|help|olivia|cdn|static)$/.test(m[1]) ? null : m[1])),
-  boardUrl: (co) => `https://${co}.paradox.ai/`,
+  detect: (html) => {
+    // detectAts passes "<page url>\n<html>"; a Paradox-hosted site is identified by its assets.
+    if (/cdn\.sites\.paradox\.ai\/paradox-prod-careersites\//.test(html)) {
+      try {
+        return `site:${new URL(html.slice(0, html.indexOf("\n")).trim()).hostname}`;
+      } catch {
+        // no page URL: fall through
+      }
+    }
+    return match(/([a-z0-9-]+)\.paradox\.ai/, (m) => (PARADOX_NOT_A_COMPANY.test(m[1]) ? null : m[1]))(html);
+  },
+  boardUrl: (s) => (s.startsWith("site:") ? `https://${s.slice(5)}/jobs` : `https://${s}.paradox.ai/`),
+  api: async (s) => (s.startsWith("site:") ? paradoxSiteJobs(s.slice(5)) : []),
   jobLink: () => /\/job\/([A-Za-z0-9_-]+)/,
   limited: true,
 };
