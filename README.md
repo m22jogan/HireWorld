@@ -80,7 +80,7 @@ to Supabase → Authentication → URL Configuration → Redirect URLs.
 ## Connect Supabase
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. In the SQL editor, run `supabase/schema.sql`, then `supabase/seed.sql`.
+2. In the SQL editor, run `supabase/schema.sql`, then `supabase/seed.sql` (Akron employers) and optionally `supabase/seed-national.sql` (40 well-known employers across the US, shown on the landing map).
 3. Copy `.env.example` to `.env.local` and fill in the URL, anon key, service-role key and a `CRON_SECRET`.
 4. Populate jobs once:
    ```bash

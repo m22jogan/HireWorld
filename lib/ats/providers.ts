@@ -67,10 +67,12 @@ const workday: Connector = {
     const [, tenant, wd, site] = m;
     const host = `${tenant}.${wd}.myworkdayjobs.com`;
     type R = { total?: number; jobPostings?: { title: string; externalPath: string; locationsText?: string; postedOn?: string; bulletFields?: string[] }[] };
+    // Workday serves 20 per request and rate-limits, so cap how many we read.
+    const cap = locationFilter ? 1000 : 500;
     const run = (searchText: string) => {
       let total = Infinity;
       return paginate(async (p) => {
-        if (p * 20 >= Math.min(total, 1000)) return [];
+        if (p * 20 >= Math.min(total, cap)) return [];
         const r = await postJson<R>(`https://${host}/wday/cxs/${tenant}/${site}/jobs`, { appliedFacets: {}, limit: 20, offset: p * 20, searchText });
         if (p === 0) total = r.total ?? 0;
         return r.jobPostings ?? [];

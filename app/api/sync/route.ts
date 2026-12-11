@@ -60,7 +60,15 @@ export async function GET(req: Request) {
     results.get(c.id)!.note = `Location refreshed (${update.coords_source ?? "removed"})`;
   }
 
-  await Promise.all(companies.map((c) => syncCompany(db, c, results.get(c.id)!)));
+  // Workday rate-limits by caller across all its customers, so those boards
+  // go one at a time (alongside everything else, which runs in parallel).
+  const isWorkday = (c: Company) => c.ats_provider === "workday";
+  await Promise.all([
+    (async () => {
+      for (const c of companies.filter(isWorkday)) await syncCompany(db, c, results.get(c.id)!);
+    })(),
+    ...companies.filter((c) => !isWorkday(c)).map((c) => syncCompany(db, c, results.get(c.id)!)),
+  ]);
 
   // Shows up in Vercel -> Logs so you can see what each company did.
   console.log("[sync]", JSON.stringify([...results.values()]));

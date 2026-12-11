@@ -22,12 +22,19 @@ export interface FetchContext {
 }
 
 export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(15_000),
-    ...(init?.cache ? {} : { next: { revalidate: 3600 } }), // cache live GETs for an hour
-    ...init,
-    headers: { Accept: "application/json", "User-Agent": UA, ...init?.headers },
-  });
+  let res: Response;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(url, {
+      signal: AbortSignal.timeout(15_000),
+      ...(init?.cache ? {} : { next: { revalidate: 3600 } }), // cache live GETs for an hour
+      ...init,
+      headers: { Accept: "application/json", "User-Agent": UA, ...init?.headers },
+    });
+    // Rate limited: wait (as asked, or 2s, 4s, 8s) and try again.
+    if (res.status !== 429 || attempt === 3) break;
+    const after = Number(res.headers.get("retry-after"));
+    await new Promise((r) => setTimeout(r, Math.min(after > 0 ? after * 1000 : 2000 * 2 ** attempt, 15_000)));
+  }
   if (!res.ok) {
     const host = new URL(url).host;
     if (res.status === 401 || res.status === 403) {

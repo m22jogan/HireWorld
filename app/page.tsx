@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import LandingMap from "@/components/landing/LandingMap";
 import { listCompanies } from "@/lib/data";
+import type { Company } from "@/lib/types";
 
-async function stats() {
+async function loadCompanies(): Promise<Company[]> {
   try {
-    const companies = await listCompanies();
-    const jobs = companies.reduce((n, c) => n + (c.job_count ?? 0), 0);
-    return { companies: companies.length, jobs };
+    return await listCompanies();
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -26,7 +26,19 @@ export default async function Landing({
     redirect(`/auth/callback?code=${encodeURIComponent(code)}&next=${encodeURIComponent("/map")}`);
   }
 
-  const s = await stats();
+  const companies = await loadCompanies();
+  // Several pins can share one job board (e.g. a hospital system's campuses);
+  // count each board's roles once.
+  const seen = new Set<string>();
+  const hiring = companies.filter((c) => {
+    if ((c.job_count ?? 0) === 0) return false;
+    const board = `${c.ats_provider}:${c.ats_slug}`;
+    if (seen.has(board)) return false;
+    seen.add(board);
+    return true;
+  });
+  const s = { companies: hiring.length, jobs: hiring.reduce((n, c) => n + (c.job_count ?? 0), 0) };
+  const featured = [...hiring].sort((a, b) => (b.job_count ?? 0) - (a.job_count ?? 0)).slice(0, 14);
 
   return (
     <div className="landing">
@@ -52,12 +64,31 @@ export default async function Landing({
           <Link href="/map" className="btn-ghost">Browse the whole map</Link>
         </div>
 
-        {s && s.jobs > 0 && (
-          <p className="landing-stats">
-            <strong>{fmt(s.jobs)}</strong> open roles at <strong>{fmt(s.companies)}</strong> companies, refreshed daily.
-          </p>
-        )}
       </header>
+
+      <section className="landing-map" aria-label="Employers on HireWorld">
+        <div className="landing-map-card">
+          <div className="landing-map-overlay">
+            <span><span className="live-dot" />Live openings</span>
+            {s.jobs > 0 && (
+              <p>
+                <strong>{fmt(s.jobs)}</strong> roles at <strong>{fmt(s.companies)}</strong> employers
+              </p>
+            )}
+          </div>
+          <LandingMap companies={hiring} />
+          <p className="landing-map-hint">Hover a city to see who&apos;s hiring · refreshed daily</p>
+        </div>
+        {featured.length > 0 && (
+          <div className="landing-featured">
+            {featured.map((c) => (
+              <Link key={c.id} href={`/map?company=${encodeURIComponent(c.id)}`} className="featured-chip">
+                {c.name} <span>{fmt(c.job_count ?? 0)}</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="landing-steps">
         <div>

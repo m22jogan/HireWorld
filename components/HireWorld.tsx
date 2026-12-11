@@ -64,7 +64,7 @@ function App() {
     };
   }, [query, remoteOnly]);
 
-  // Arrivals from the landing page: /map?q=nurse, /map?near=1. Also sign-in errors.
+  // Arrivals from the landing page: /map?q=nurse, /map?near=1, /map?company=<id>. Also sign-in errors.
   const [autoLocate, setAutoLocate] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -73,6 +73,8 @@ function App() {
     if (q) setQuery(q.slice(0, 100));
     if (params.get("remote") === "1") setRemoteOnly(true);
     if (params.get("near") === "1") setAutoLocate(true);
+    const company = params.get("company");
+    if (company) setSelectedId(company.slice(0, 100));
     if (params.size) window.history.replaceState(null, "", "/map");
   }, []);
 
